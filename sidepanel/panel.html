@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TradingView Chart Companion</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body data-theme="dark">
+  <main class="app">
+    <header class="hero">
+      <div class="brand-row">
+        <div class="brand">
+          <span class="mark" aria-hidden="true"><svg class="lucide lucide-candlestick-chart" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v4"/><rect width="4" height="6" x="7" y="9" rx="1"/><path d="M9 15v2"/><path d="M17 3v2"/><rect width="4" height="8" x="15" y="5" rx="1"/><path d="M17 13v3"/></svg></span>
+          <div class="brand-copy">
+            <span class="brand-name">TRADINGVIEW COMPANION</span>
+            <span class="brand-sub">Gemini Live Chart Analyst</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <span id="header-connection" class="connection-badge" aria-live="polite">OFFLINE</span>
+          <button type="button" id="toggle-sound" class="icon-pill-btn" aria-label="Toggle signal sound" title="Toggle signal sound"></button>
+          <button type="button" id="toggle-theme" class="icon-pill-btn" aria-label="Switch color theme" title="Switch dark/light theme"></button>
+          <button type="button" id="settings" class="settings-button" aria-label="Settings" title="Settings" aria-expanded="false">
+            <svg class="lucide lucide-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div id="dashboard-view">
+
+      <section class="card share-card">
+        <div class="capture-action-row">
+          <button type="button" id="share" class="wide primary">Share tab</button>
+          <button type="button" id="stop" class="wide quiet" hidden>Stop sharing</button>
+          <button type="button" id="toggle-fps" class="fps-link" title="Cycle capture frame rate (1–3 FPS)">2 FPS</button>
+        </div>
+        <div id="freshness" class="frame-freshness" aria-live="polite">Last analyzed frame: —</div>
+      </section>
+
+      <section class="card live-feed-card" id="live-feed-card">
+        <div class="live-feed-header">
+          <div class="live-feed-title-wrap">
+            <span class="live-feed-badge"><svg class="lucide lucide-candlestick-chart" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v4"/><rect width="4" height="6" x="7" y="9" rx="1"/><path d="M9 15v2"/><path d="M17 3v2"/><rect width="4" height="8" x="15" y="5" rx="1"/><path d="M17 13v3"/></svg> LIVE FEED</span>
+            <strong id="live-feed-instrument" class="live-feed-instrument">IDENTIFYING MARKET</strong>
+            <span id="live-feed-exchange" class="live-feed-exchange" hidden></span>
+            <span id="live-feed-timeframe" class="live-feed-tf" hidden></span>
+          </div>
+          <span id="live-feed-status-pill" class="live-feed-pill waiting">WAITING</span>
+        </div>
+        <div class="live-feed-body">
+          <div class="live-feed-price-row">
+            <span class="live-feed-price-label">Current Price</span>
+            <strong id="live-feed-price" class="live-feed-price unavailable">PRICE UNAVAILABLE</strong>
+          </div>
+          <div class="market-meta-grid">
+            <div><span>Active bar move</span><strong id="live-feed-change">—</strong></div>
+            <div><span>Last chart scan</span><strong id="live-feed-analysis">—</strong></div>
+            <div><span>Market direction</span><strong id="live-market-direction">Sideways</strong></div>
+            <div><span>HTF bias</span><strong id="live-htf-bias">Unavailable</strong></div>
+          </div>
+          <div class="live-feed-meta-row">
+            <span id="live-feed-status-text" class="live-feed-status-text">Feed Status: WAITING</span>
+            <span id="live-candle-mode" class="live-candle-mode">Closed candles</span>
+            <span id="live-feed-updated" class="live-feed-updated">Updated: —</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card ai-card" id="ai-card" aria-live="polite">
+        <div class="status-top">
+          <div class="ai-title-wrap">
+            <strong>Signal</strong>
+            <span id="trend-badge" class="trend-badge neutral">Neutral</span>
+          </div>
+          <span id="live-pill" class="live-pill">IDLE</span>
+        </div>
+
+        <div class="signal-row">
+          <strong id="direction" class="wait">WAIT</strong>
+          <span id="confidence-pill" class="confidence-pill" hidden>85% Confidence</span>
+          <span id="smc-pill" class="smc-pill" hidden>SMC</span>
+          <span id="signal-status-tag" class="signal-status-tag">No active setup</span>
+        </div>
+
+        <section class="risk-meter-card" aria-label="Risk per trade">
+          <div class="risk-meter-header">
+            <div>
+              <span class="meter-overline">RISK PER TRADE</span>
+              <strong id="risk-meter-value">Cash cap</strong>
+            </div>
+            <div class="risk-meter-level-wrap">
+              <span id="risk-meter-label" class="risk-meter-label unrated">Set a balance</span>
+              <button type="button" id="open-risk-settings" class="text-button" aria-controls="risk-settings-panel" aria-expanded="false">Edit</button>
+            </div>
+          </div>
+          <div id="risk-meter" class="risk-meter unrated" role="meter" aria-label="Account risk level" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" aria-valuetext="Set an account balance to measure risk percentage">
+            <span id="risk-meter-fill" class="risk-meter-fill"></span>
+          </div>
+          <p id="risk-meter-note" class="risk-meter-note">Set a balance to view risk as a percentage. The cash loss cap still applies.</p>
+        </section>
+
+        <div class="signal-plan-grid" id="signal-plan-grid">
+          <div class="plan-cell">
+            <span class="plan-label">Entry</span>
+            <strong id="sig-entry" class="plan-value">—</strong>
+          </div>
+          <div class="plan-cell sl">
+            <span class="plan-label">Stop Loss</span>
+            <strong id="sig-sl" class="plan-value">—</strong>
+          </div>
+          <div class="plan-cell tp">
+            <span class="plan-label">TP1 / TP2 / TP3</span>
+            <strong id="sig-tp" class="plan-value">—</strong>
+            <small id="sig-tp-multi" class="plan-sub" hidden></small>
+          </div>
+          <div class="plan-cell rr">
+            <span class="plan-label">Risk / Reward</span>
+            <strong id="sig-rr" class="plan-value">—</strong>
+          </div>
+          <div class="plan-cell position-cell">
+            <span class="plan-label">Position Size</span>
+            <strong id="sig-position-size" class="plan-value">—</strong>
+          </div>
+          <div class="plan-cell cash-cell">
+            <span class="plan-label">Max Loss / Potential</span>
+            <strong id="sig-cash-target" class="plan-value">₹100.00 max risk</strong>
+          </div>
+        </div>
+
+        <div class="analysis-summary-box">
+          <span class="analysis-label">WHY THIS SETUP</span>
+          <p id="signal-detail" class="signal-detail">WAIT — No high-quality setup currently. Share a TradingView tab to begin analysis.</p>
+          <ul id="signal-smc-reasons" class="signal-smc-reasons" hidden></ul>
+          <p id="signal-invalidation" class="signal-invalidation" hidden></p>
+        </div>
+
+        <div class="trading-mode-picker">
+          <div class="mode-picker-header">
+            <label for="trading-mode-select" class="mode-select-label">Trading style</label>
+            <span class="mode-method-hint">Closed candle confirmation</span>
+          </div>
+          <div class="mode-segmented" role="group" aria-label="Trading style">
+            <button type="button" class="mode-segment" data-mode="SCALPING" aria-pressed="false">
+              <span class="mode-segment-title">Scalping</span>
+              <span class="mode-segment-sub">15m bias · 5m setup · 1m entry</span>
+            </button>
+            <button type="button" class="mode-segment active" data-mode="INTRADAY" aria-pressed="true">
+              <span class="mode-segment-title">Intraday</span>
+              <span class="mode-segment-sub">1h bias · 15m setup · 5m entry</span>
+            </button>
+          </div>
+          <select id="trading-mode-select" class="mode-select sr-only" aria-describedby="chart-method-note">
+            <option value="SCALPING">Scalping · 15m bias / 5m setup / 1m entry</option>
+            <option value="INTRADAY">Intraday · 1h bias / 15m setup / 5m entry</option>
+          </select>
+          <p id="chart-method-note" class="chart-method-note">Trend → key levels → closed candle confirmation. No confirmation means WAIT.</p>
+        </div>
+
+        <div class="signal-toolbar">
+          <button type="button" id="refresh-analysis" class="signal-tool-btn primary-tool" title="Analyze a fresh chart frame and market news immediately">
+            <span class="tool-icon"><svg class="lucide lucide-refresh-cw" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></span>
+            <span>Refresh</span>
+          </button>
+          <button type="button" id="toggle-controls-drawer" class="signal-tool-btn" aria-expanded="false" aria-controls="controls-drawer" title="Show or hide analysis automation switches">
+            <span class="tool-icon"><svg class="lucide lucide-sliders" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg></span>
+            <span>Controls</span>
+            <span id="controls-active-count" class="tool-count">5/5</span>
+          </button>
+          <button type="button" id="remove-signal" class="signal-tool-btn remove-btn" title="Clear current signal" disabled>
+            <span class="tool-icon"><svg class="lucide lucide-x" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>
+            <span>Clear</span>
+          </button>
+        </div>
+
+        <div id="controls-drawer" class="controls-drawer" hidden>
+          <div class="analysis-controls" aria-label="Analysis controls">
+            <button type="button" id="toggle-automation" class="analysis-toggle switch-row active" title="Automatically switch timeframes on TradingView for multi-timeframe data without touching indicators" aria-pressed="true">
+              <span class="switch-copy"><strong>Auto Switch TF</strong><small>Cycle chart TFs automatically</small></span>
+              <span class="switch-pill" aria-hidden="true"><span class="switch-thumb"></span></span>
+            </button>
+            <button type="button" id="toggle-continuous-analysis" class="analysis-toggle switch-row active" aria-pressed="true">
+              <span class="switch-copy"><strong>Continuous Scan</strong><small>Stream live chart frames</small></span>
+              <span class="switch-pill" aria-hidden="true"><span class="switch-thumb"></span></span>
+            </button>
+            <button type="button" id="toggle-auto-reanalysis" class="analysis-toggle switch-row active" aria-pressed="true">
+              <span class="switch-copy"><strong>Auto Re-analyze</strong><small>Refresh on structure shift</small></span>
+              <span class="switch-pill" aria-hidden="true"><span class="switch-thumb"></span></span>
+            </button>
+            <button type="button" id="toggle-news-context" class="analysis-toggle switch-row active" aria-pressed="true">
+              <span class="switch-copy"><strong>Web Research</strong><small>Live market news &amp; events</small></span>
+              <span class="switch-pill" aria-hidden="true"><span class="switch-thumb"></span></span>
+            </button>
+            <button type="button" id="toggle-mtf" class="analysis-toggle switch-row active" aria-pressed="true">
+              <span class="switch-copy"><strong>Multi-Timeframe</strong><small>Cross-check context TF</small></span>
+              <span class="switch-pill" aria-hidden="true"><span class="switch-thumb"></span></span>
+            </button>
+          </div>
+        </div>
+
+        <div id="automation-status" class="automation-status" hidden>Auto Switch TF ready.</div>
+        <div id="automation-log" class="automation-log" hidden></div>
+      </section>
+
+      <section class="workspace-shell" aria-label="Workspace views">
+        <div class="workspace-tabs" role="tablist" aria-label="Analysis sections">
+          <button type="button" class="workspace-tab active" role="tab" id="tab-btn-context" data-tab="context" aria-selected="true" aria-controls="tab-panel-context">Context</button>
+          <button type="button" class="workspace-tab" role="tab" id="tab-btn-sizing" data-tab="sizing" aria-selected="false" aria-controls="tab-panel-sizing">Sizing</button>
+          <button type="button" class="workspace-tab" role="tab" id="tab-btn-journal" data-tab="journal" aria-selected="false" aria-controls="tab-panel-journal">Journal <span id="journal-tab-count" class="tab-badge" hidden>0</span></button>
+          <button type="button" class="workspace-tab" role="tab" id="tab-btn-logs" data-tab="logs" aria-selected="false" aria-controls="tab-panel-logs">Logs</button>
+        </div>
+
+        <div id="tab-panel-context" class="workspace-panel" role="tabpanel" aria-labelledby="tab-btn-context">
+          <div class="card workspace-card">
+            <div class="section-title-bar">
+              <h2>Chart Context &amp; Evidence</h2>
+              <span id="context-freshness-chip" class="section-chip">WAITING</span>
+            </div>
+            <div class="market-readout-grid" aria-label="Structured analysis">
+              <div><span>Market bias</span><strong id="market-bias">Neutral</strong></div>
+              <div><span>Candle / chart pattern</span><strong id="market-pattern">Waiting for chart</strong></div>
+              <div><span>Structure</span><strong id="market-structure-summary">Awaiting chart</strong></div>
+              <div><span>Setup quality</span><strong id="market-quality">Waiting</strong></div>
+            </div>
+            <section class="compact-section mtf-panel" aria-labelledby="mtf-title">
+              <div class="compact-section-heading"><h3 id="mtf-title">Timeframe alignment</h3><span id="mtf-alignment" class="section-state">WAITING</span></div>
+              <div id="mtf-grid" class="mtf-grid" role="list" aria-label="Multi-timeframe analysis"></div>
+            </section>
+            <section class="compact-section confluence-panel" aria-labelledby="confluence-title">
+              <div class="compact-section-heading"><h3 id="confluence-title">Technical factors</h3><span class="section-state">EVIDENCE</span></div>
+              <div id="confluence-grid" class="confluence-grid" role="list" aria-label="Technical factors"></div>
+            </section>
+            <div class="market-readout-grid secondary-readout" aria-label="Supporting analysis">
+              <div><span>Momentum</span><strong id="market-momentum">Unavailable</strong></div>
+              <div><span>Volume</span><strong id="market-volume">Unavailable</strong></div>
+              <div><span>Context timeframe</span><strong id="market-htf">Unavailable</strong></div>
+            </div>
+          </div>
+
+          <div class="card workspace-card">
+            <div class="facts">
+              <span id="trend">Trend: —</span>
+              <span id="instrument">Market: —</span>
+              <span id="fact-price">Price: —</span>
+              <span id="timeframe">Timeframe: —</span>
+              <span id="asset-class">Class: —</span>
+              <span id="pattern">Pattern: —</span>
+            </div>
+
+            <div class="indicator-box" id="indicator-box">
+              <div class="indicator-header">
+                <span class="indicator-badge">TECHNICAL INDICATORS</span>
+                <span id="indicator-status-badge" class="indicator-status-badge none">PURE PRICE ACTION</span>
+              </div>
+              <div id="indicator-detail" class="indicator-detail">Scanning visible TradingView indicators (Moving Averages, RSI, MACD, Volume, ATR, etc.)…</div>
+            </div>
+
+            <div class="smc-box" id="smc-box">
+              <div class="smc-header">
+                <span class="smc-badge"><svg class="lucide lucide-layers" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg> SMART MONEY CONCEPTS (SMC)</span>
+                <span id="smc-status-badge" class="smc-status-badge neutral">WATCHING</span>
+              </div>
+              <div class="smc-grid">
+                <div class="smc-item">
+                  <span class="smc-item-label">Setup Stage</span>
+                  <strong id="smc-setup-stage" class="smc-item-value">WATCHING</strong>
+                </div>
+                <div class="smc-item">
+                  <span class="smc-item-label">BOS / CHoCH</span>
+                  <strong id="smc-bos-choch" class="smc-item-value">NONE</strong>
+                </div>
+                <div class="smc-item">
+                  <span class="smc-item-label">Last Sweep</span>
+                  <strong id="smc-last-sweep" class="smc-item-value">NONE</strong>
+                </div>
+                <div class="smc-item">
+                  <span class="smc-item-label">Order Block</span>
+                  <strong id="smc-order-block" class="smc-item-value">NONE</strong>
+                </div>
+                <div class="smc-item">
+                  <span class="smc-item-label">Liquidity</span>
+                  <strong id="smc-liquidity" class="smc-item-value">NONE</strong>
+                </div>
+                <div class="smc-item">
+                  <span class="smc-item-label">Supply / Demand</span>
+                  <strong id="smc-zone" class="smc-item-value">NONE</strong>
+                </div>
+              </div>
+              <div id="smc-checklist" class="smc-checklist" aria-label="SMC 6-step confirmation checklist"></div>
+              <div id="smc-zones-detail" class="smc-zones-detail" hidden></div>
+              <div id="smc-detail" class="smc-detail">Scanning chart for Market Structure (HH/HL/LH/LL), Liquidity Pools (BSL/SSL/EQH/EQL/PDH/PDL), Sweeps, and Supply/Demand zones…</div>
+            </div>
+
+            <div class="strategy-section" id="news-section">
+              <div class="strategy-header">
+                <span class="strategy-badge"><svg class="lucide lucide-globe" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> WEB MARKET RESEARCH</span>
+                <span id="news-status-badge" class="news-status-pill idle">WAITING</span>
+              </div>
+              <div id="web-market-quote" class="web-market-quote" hidden></div>
+              <div id="news-content" class="strategy-content">Share a TradingView tab to check current market news, central bank decisions, and economic events.</div>
+              <div id="news-sources" class="news-sources" hidden></div>
+            </div>
+
+            <div class="thought-section" id="thought-section">
+              <div class="thought-header" id="thought-header">
+                <span class="thought-title"><svg class="lucide lucide-brain" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M12 3v18"/></svg> AI Reasoning (Live)</span>
+                <button type="button" id="toggle-thought" class="thought-toggle" aria-expanded="false">Show</button>
+              </div>
+              <div id="thought-content" class="thought-content" hidden>Waiting for AI chart analysis…</div>
+            </div>
+            <p id="ai-message" class="ai-message">Connect a TradingView tab to begin live market analysis.</p>
+          </div>
+        </div>
+
+        <div id="tab-panel-sizing" class="workspace-panel" role="tabpanel" aria-labelledby="tab-btn-sizing" hidden>
+          <details class="secondary-panel sizing-details" id="risk-settings-panel" open>
+            <summary class="sr-only">Position sizing settings</summary>
+            <section class="card risk-card" id="risk-card">
+              <div class="risk-header">
+                <h2>Position Sizing</h2>
+                <span class="risk-note-badge">Local Only</span>
+              </div>
+              <p class="risk-disclaimer">Set a fixed planned loss; position size uses it with the chart stop. Account balance is optional and stays local. Gaps or slippage can change actual losses.</p>
+
+              <div class="risk-inputs-grid">
+                <div class="risk-field">
+                  <label class="field-label" for="account-balance">Account Balance (optional)</label>
+                  <div class="balance-input-group">
+                    <select id="account-currency" class="currency-select" aria-label="Account Currency">
+                      <option value="INR" selected>INR (₹)</option>
+                      <option value="USD">USD ($)</option>
+                      <option value="EUR">EUR (€)</option>
+                      <option value="GBP">GBP (£)</option>
+                      <option value="JPY">JPY (¥)</option>
+                      <option value="AUD">AUD (A$)</option>
+                      <option value="CAD">CAD (C$)</option>
+                    </select>
+                    <input id="account-balance" type="number" min="0" step="any" placeholder="e.g. 100000" aria-label="Account Balance">
+                  </div>
+                </div>
+
+                <div class="risk-field">
+                  <label class="field-label" for="risk-percent">Risk per Trade (%)</label>
+                  <input id="risk-percent" type="number" min="0.1" max="100" step="0.1" value="1" aria-label="Risk per trade percentage">
+                </div>
+
+                <div class="risk-field">
+                  <label class="field-label" for="risk-amount">Maximum Loss Cap</label>
+                  <input id="risk-amount" type="number" min="1" step="1" value="100" aria-label="Maximum loss per trade in account currency">
+                </div>
+              </div>
+
+              <div id="conversion-rate-row" class="conversion-rate-row" hidden>
+                <label class="field-label" id="conversion-rate-label" for="conversion-rate">Quote to Account Rate</label>
+                <input id="conversion-rate" type="number" min="0" step="any" placeholder="Enter 1 quote unit in account currency">
+              </div>
+
+              <div class="stake-highlight">
+                <span>Calculated Position Size</span>
+                <strong id="position-size">Waiting for signal levels</strong>
+                <small id="risk-explanation">Position size uses the risk percentage and stays within the maximum loss cap.</small>
+              </div>
+
+              <div class="risk-grid">
+                <div>
+                  <span>Maximum Risk / Potential Profit</span>
+                  <strong id="max-risk-amount">—</strong>
+                </div>
+                <div>
+                  <span>Stop Distance / R:R</span>
+                  <strong id="risk-stop-info">—</strong>
+                </div>
+              </div>
+            </section>
+          </details>
+        </div>
+
+        <div id="tab-panel-journal" class="workspace-panel" role="tabpanel" aria-labelledby="tab-btn-journal" hidden>
+          <section class="card history-card" id="history-section">
+            <div class="history-header">
+              <div class="history-title-row">
+                <span class="history-badge">JOURNAL</span>
+                <h2>Signal History</h2>
+              </div>
+              <div class="history-actions">
+                <button type="button" id="analyse-trades" class="history-btn analyse-btn" title="Analyze your signal journal and get insights">Analyse</button>
+                <button type="button" id="clear-history" class="history-btn" title="Clear signal history">Clear</button>
+              </div>
+            </div>
+            <div class="history-stats">
+              <div class="stat-box">
+                <span class="stat-label">Total</span>
+                <strong id="stat-total" class="stat-value">0</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">BUY</span>
+                <strong id="stat-buys" class="stat-value">0</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">SELL</span>
+                <strong id="stat-sells" class="stat-value">0</strong>
+              </div>
+              <div class="stat-box win">
+                <span class="stat-label">Wins</span>
+                <strong id="stat-wins" class="stat-value">0</strong>
+              </div>
+              <div class="stat-box loss">
+                <span class="stat-label">Losses</span>
+                <strong id="stat-losses" class="stat-value">0</strong>
+              </div>
+              <div class="stat-box rate">
+                <span class="stat-label">Win Rate</span>
+                <strong id="stat-rate" class="stat-value">—</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Avg R:R</span>
+                <strong id="stat-avg-rr" class="stat-value">—</strong>
+              </div>
+            </div>
+            <div id="history-list" class="history-list" role="list">
+              <div class="history-empty">No signals recorded yet. Verified BUY/SELL setups will appear here.</div>
+            </div>
+            <div id="pattern-analysis" class="pattern-analysis" role="status" hidden></div>
+          </section>
+        </div>
+
+        <div id="tab-panel-logs" class="workspace-panel" role="tabpanel" aria-labelledby="tab-btn-logs" hidden>
+          <section class="card debug-card" id="debug-section">
+            <div class="debug-header" id="debug-header">
+              <div class="debug-title-row">
+                <span class="debug-badge">CONSOLE</span>
+                <h2>Live Log Console</h2>
+              </div>
+              <div class="debug-actions">
+                <button type="button" id="clear-debug" class="debug-btn" title="Clear console">Clear</button>
+                <button type="button" id="toggle-debug" class="debug-btn" aria-expanded="false" title="Toggle debug console">Show</button>
+              </div>
+            </div>
+            <div id="debug-log" class="debug-console" role="log" aria-live="polite" hidden></div>
+          </section>
+        </div>
+      </section>
+
+      <details class="diagnostics">
+        <summary>Connection details</summary>
+        <div id="connection">DISCONNECTED</div>
+        <div id="health"></div>
+      </details>
+
+    </div>
+
+    <section id="settings-view" class="settings-view" hidden aria-labelledby="settings-title">
+      <div class="settings-top-row">
+        <div>
+          <h1 id="settings-title">Settings</h1>
+          <p class="settings-intro">Manage appearance, capture speed, and the Gemini API key.</p>
+        </div>
+        <button type="button" id="settings-done" class="quiet settings-done-btn">Done</button>
+      </div>
+      <div class="card settings-card appearance-card">
+        <h2>Appearance</h2>
+        <label class="field-label" for="theme-select">Color theme</label>
+        <select id="theme-select" class="dropdown" aria-label="Color theme">
+          <option value="dark" selected>Dark</option>
+          <option value="light">Light</option>
+        </select>
+      </div>
+      <div class="card settings-card">
+        <h2>Gemini API key</h2>
+        <p id="key-state" class="key-state" role="status" aria-live="polite">Checking saved key…</p>
+        <label class="field-label" for="api-key">Enter a key to save or replace the current one</label>
+        <div class="key-field"><input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste Gemini API key"><button id="reveal-key" type="button" class="icon-button" aria-label="Show entered key">Show</button></div>
+        <div class="button-row"><button id="save-key" type="button" class="primary">Save key</button><button id="remove-key" type="button" class="quiet">Remove key</button></div>
+        <p id="key-message" role="alert"></p>
+        <p class="fine-print">Saved only in this browser profile's extension storage. Replacing or removing the key stops the current analysis session.</p>
+      </div>
+
+      <div class="card settings-card">
+        <h2>Live Model &amp; Speed</h2>
+        <label class="field-label" for="fps-select">Analysis Frame Rate</label>
+        <select id="fps-select" class="dropdown">
+          <option value="1">1 FPS (1 frame/sec — Standard, stable)</option>
+          <option value="2" selected>2 FPS (2 frames/sec — Fast, real-time)</option>
+          <option value="3">3 FPS (3 frames/sec — Ultra speed)</option>
+        </select>
+        <label class="field-label" for="stale-threshold-select">Price Stale Threshold</label>
+        <select id="stale-threshold-select" class="dropdown">
+          <option value="5">5 seconds (Strict)</option>
+          <option value="10" selected>10 seconds (Standard)</option>
+          <option value="15">15 seconds (Moderate)</option>
+          <option value="30">30 seconds (Relaxed)</option>
+        </select>
+        <div class="model-info-box">
+          <div class="model-info-row">
+            <span class="model-info-badge live">LIVE</span>
+            <span class="model-info-title">gemini-3.8-live</span>
+            <span class="model-info-desc">Multi-timeframe TradingView chart analysis</span>
+          </div>
+          <div class="model-info-row">
+            <span class="model-info-badge strategy">NEWS</span>
+            <span class="model-info-title">Gemini 3.5 Flash-Lite</span>
+            <span class="model-info-desc">Web-grounded market news &amp; macro research</span>
+          </div>
+          <div class="model-info-row">
+            <span class="model-info-badge strategy">FALLBACK</span>
+            <span class="model-info-title">Gemini 3.1 Flash-Lite</span>
+            <span class="model-info-desc">Automatic fallback if primary news model fails</span>
+          </div>
+        </div>
+        <p class="fine-print">Real-time chart vision is powered by gemini-3.8-live, paired with web-grounded market news research via Gemini 3.5 Flash-Lite (with Gemini 3.1 Flash-Lite fallback).</p>
+      </div>
+
+      <div class="card settings-card">
+        <h2>SMC Strategy &amp; Risk Rules</h2>
+        <label class="field-label" for="smc-strict-select">Signal Confirmation Mode</label>
+        <select id="smc-strict-select" class="dropdown">
+          <option value="strict" selected>Full 6-Step SMC Setup (Default)</option>
+          <option value="hybrid">Hybrid AI + Technical Confluence</option>
+        </select>
+
+        <label class="field-label" for="smc-min-rr-select">Minimum Risk-to-Reward</label>
+        <select id="smc-min-rr-select" class="dropdown">
+          <option value="2" selected>1:2 Minimum (1:3 Preferred)</option>
+          <option value="2.5">1:2.5 Minimum</option>
+          <option value="3">1:3 Strict</option>
+        </select>
+
+        <label class="field-label" for="smc-interval-select">AI Analysis Interval</label>
+        <select id="smc-interval-select" class="dropdown">
+          <option value="2000">2.0s (Rapid)</option>
+          <option value="5000">5.0s (Fast)</option>
+          <option value="10000">10.0s (Moderate)</option>
+          <option value="30000" selected>30s (Recommended — steady checks)</option>
+          <option value="60000">60s (Low frequency)</option>
+        </select>
+
+        <label class="field-label" for="smc-candle-mode-select">Candle Confirmation Basis</label>
+        <select id="smc-candle-mode-select" class="dropdown">
+          <option value="closed" selected>Closed Candles Only (Default)</option>
+          <option value="provisional">Include Live Forming Candle (Provisional)</option>
+        </select>
+
+        <label class="field-label" for="smc-session-select">Trading Session Filter</label>
+        <select id="smc-session-select" class="dropdown">
+          <option value="ALL" selected>All Sessions</option>
+          <option value="LONDON">London (07:00-16:00 UTC)</option>
+          <option value="NEW_YORK">New York (13:00-22:00 UTC)</option>
+          <option value="OVERLAP">London / NY Overlap (13:00-16:00 UTC)</option>
+          <option value="ASIAN">Asian (00:00-08:00 UTC)</option>
+        </select>
+
+        <label class="field-label" for="smc-timeframes-input">Configured Multi-Timeframes (comma-separated)</label>
+        <input id="smc-timeframes-input" type="text" value="1D, 4h, 1h, 15m, 5m, 1m" aria-label="Configured SMC timeframes">
+
+        <div class="smc-settings-toggles">
+          <label class="smc-check-row"><input id="smc-overlay-toggle" type="checkbox" checked> Show SMC Chart Overlay HUD on TradingView</label>
+          <label class="smc-check-row"><input id="smc-countertrend-toggle" type="checkbox"> Allow explicit Countertrend setups vs HTF</label>
+        </div>
+      </div>
+    </section>
+
+    <p id="message" role="status"></p>
+    <footer>Chart analysis is informational and never guarantees profitable trades. No trades are executed for you.</footer>
+  </main>
+  <video id="tab-video" autoplay muted playsinline hidden></video>
+  <canvas id="work-canvas" hidden></canvas>
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

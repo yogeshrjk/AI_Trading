@@ -1,0 +1,10 @@
+{
+  "name": "tradingview-gemini-chart-companion",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check background/service-worker.js && node --check offscreen/offscreen.js && node --check sidepanel/panel.js && node --check sidepanel/capture.mjs && node --check sidepanel/icons.js && node --check shared/candles.mjs && node --check shared/core.mjs && node --check shared/free-news.mjs && node --check shared/indicator-verification.mjs && node --check shared/market-structure.mjs && node --check shared/smc-engine.mjs && node --check shared/technical-analysis.mjs && node --check shared/multi-timeframe.mjs && node --check shared/signal-engine.mjs && node --check shared/paper-trading.mjs && node --check shared/quote-decoder.mjs && node --check shared/tv-automation-plan.mjs && node --check shared/trading-modes.mjs && node --check content/page-hook.js && node --check content/content-relay.js && node --check content/tv-automation.js"
+  }
+}
