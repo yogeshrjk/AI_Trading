@@ -2593,3 +2593,403 @@ footer {
   border-color: var(--wait-border);
   background: var(--wait-soft);
 }
+
+/* Twelve Data Fast Scalper Card */
+.td-scalp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.td-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.td-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.td-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.td-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.td-status-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.td-status-badge.ready,
+.td-status-badge.buy {
+  color: var(--buy);
+  background: var(--buy-soft);
+  border-color: var(--buy-border);
+}
+
+.td-status-badge.sell,
+.td-status-badge.err {
+  color: var(--sell);
+  background: var(--sell-soft);
+  border-color: var(--sell-border);
+}
+
+.td-status-badge.warn {
+  color: var(--wait);
+  background: var(--wait-soft);
+  border-color: var(--wait-border);
+}
+
+.td-status-badge.live {
+  color: var(--info);
+  background: var(--info-soft);
+  border-color: var(--info-border);
+}
+
+.td-controls-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 78px;
+  gap: 6px;
+}
+
+.td-field input,
+.td-select {
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+.td-select {
+  padding: 0 6px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.td-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.td-preset-chip {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+.td-preset-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.td-preset-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.td-action-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.td-scan-btn {
+  flex: 1 1 auto;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.td-auto-btn {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.td-auto-btn.active {
+  color: var(--buy);
+  background: var(--buy-soft);
+  border-color: var(--buy-border);
+}
+
+.td-key-link {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--wait-border);
+  background: var(--wait-soft);
+  color: var(--wait);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.td-key-link:hover {
+  filter: brightness(1.08);
+}
+
+.td-footer-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.td-status-text {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.td-status-text.ready,
+.td-status-text.buy {
+  color: var(--buy);
+}
+
+.td-status-text.sell,
+.td-status-text.err {
+  color: var(--sell);
+}
+
+.td-status-text.warn {
+  color: var(--wait);
+}
+
+.td-status-text.live {
+  color: var(--info);
+}
+
+.td-metrics {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--text-subtle);
+}
+
+/* Gemini Decision 2 & Live 4 Cards */
+.gd-card,
+.gl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.gd-badge {
+  background: var(--info-soft);
+  border-color: var(--info-border);
+  color: var(--info);
+}
+
+.gl-badge {
+  background: var(--buy-soft);
+  border-color: var(--buy-border);
+  color: var(--buy);
+}
+
+.gd-prob-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gd-prob-row {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+}
+
+.gd-prob-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  font-family: var(--font-mono);
+}
+
+.gd-prob-label.buy { color: var(--buy); }
+.gd-prob-label.sell { color: var(--sell); }
+.gd-prob-label.wait { color: var(--wait); }
+
+.gd-prob-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.gd-prob-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+
+.gd-prob-fill.buy { background: var(--buy); }
+.gd-prob-fill.sell { background: var(--sell); }
+.gd-prob-fill.wait { background: var(--wait); }
+
+.gd-prob-val {
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  text-align: right;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.gd-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.gd-metric-box {
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gd-metric-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.gd-metric-val {
+  font-size: 12px;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.gd-metric-val.buy { color: var(--buy); }
+.gd-metric-val.sell { color: var(--sell); }
+.gd-metric-val.warn { color: var(--wait); }
+
+.gd-eval-btn {
+  flex: 1 1 auto;
+}
+
+.gl-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gl-prompt-row input {
+  flex: 1 1 auto;
+  min-height: 34px;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+.gl-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 168px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+}
+
+.gl-transcript-empty {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-subtle);
+}
+
+.gl-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.gl-msg.user {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.gl-msg.model {
+  border-color: var(--buy-border);
+  background: var(--buy-soft);
+}
+
+.gl-msg-role {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.gl-msg.user .gl-msg-role { color: var(--accent-text); }
+.gl-msg.model .gl-msg-role { color: var(--buy); }

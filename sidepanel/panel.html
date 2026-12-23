@@ -30,6 +30,141 @@
 
     <div id="dashboard-view">
 
+      <section class="card td-scalp-card" id="td-scalp-card" aria-label="Twelve Data fast scalping scanner">
+        <div class="td-header">
+          <div class="td-title-wrap">
+            <span class="td-badge">TWELVE DATA</span>
+            <h2 class="td-title">Fast Scalper</h2>
+          </div>
+          <span id="td-status-badge" class="td-status-badge idle" aria-live="polite">CHECKING</span>
+        </div>
+
+        <div class="td-controls-row">
+          <div class="td-field td-field-symbol">
+            <label class="field-label sr-only" for="td-symbol-input">Market symbol</label>
+            <input id="td-symbol-input" type="text" value="EUR/USD" placeholder="EUR/USD, XAU/USD, BTC/USD, AAPL" autocomplete="off" spellcheck="false" aria-label="Twelve Data market symbol">
+          </div>
+          <div class="td-field td-field-tf">
+            <label class="field-label sr-only" for="td-interval-select">Entry timeframe</label>
+            <select id="td-interval-select" class="td-select" aria-label="Scalping entry timeframe">
+              <option value="1m" selected>1m</option>
+              <option value="5m">5m</option>
+              <option value="15m">15m</option>
+            </select>
+          </div>
+          <div class="td-field td-field-auto">
+            <label class="field-label sr-only" for="td-auto-select">Auto-scan interval</label>
+            <select id="td-auto-select" class="td-select" aria-label="Auto-scan interval">
+              <option value="10000">10s</option>
+              <option value="15000" selected>15s</option>
+              <option value="30000">30s</option>
+              <option value="60000">60s</option>
+              <option value="0">Off</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="td-preset-row" role="group" aria-label="Quick scalping pairs">
+          <button type="button" class="td-preset-chip active" data-symbol="EUR/USD" aria-pressed="true">EUR/USD</button>
+          <button type="button" class="td-preset-chip" data-symbol="GBP/USD" aria-pressed="false">GBP/USD</button>
+          <button type="button" class="td-preset-chip" data-symbol="USD/JPY" aria-pressed="false">USD/JPY</button>
+          <button type="button" class="td-preset-chip" data-symbol="XAU/USD" aria-pressed="false">XAU/USD</button>
+          <button type="button" class="td-preset-chip" data-symbol="BTC/USD" aria-pressed="false">BTC/USD</button>
+          <button type="button" class="td-preset-chip" data-symbol="AAPL" aria-pressed="false">AAPL</button>
+        </div>
+
+        <div class="td-action-row">
+          <button type="button" id="td-scan-btn" class="primary td-scan-btn">Scan Now</button>
+          <button type="button" id="td-auto-btn" class="quiet td-auto-btn" aria-pressed="false">Auto-Scan</button>
+          <button type="button" id="td-open-settings" class="text-button td-key-link" hidden>Set API Key</button>
+        </div>
+
+        <div class="td-footer-row">
+          <p id="td-status-text" class="td-status-text idle" role="status" aria-live="polite">Checking Twelve Data API status…</p>
+          <span id="td-metrics" class="td-metrics" hidden></span>
+        </div>
+      </section>
+
+      <section class="card gd-card" id="td-decision-card" aria-label="Gemini Decision 2 calibrated signal gate">
+        <div class="td-header">
+          <div class="td-title-wrap">
+            <span class="td-badge gd-badge">DECISION 2</span>
+            <h2 class="td-title">Scalp Signal Gate</h2>
+          </div>
+          <span id="gd-status-badge" class="td-status-badge idle" aria-live="polite">CHECKING</span>
+        </div>
+
+        <div class="gd-prob-grid" id="gd-prob-grid" aria-live="polite">
+          <div class="gd-prob-row">
+            <span class="gd-prob-label buy">BUY</span>
+            <div class="gd-prob-track"><div id="gd-bar-buy" class="gd-prob-fill buy" style="width:0%"></div></div>
+            <span id="gd-val-buy" class="gd-prob-val">—</span>
+          </div>
+          <div class="gd-prob-row">
+            <span class="gd-prob-label sell">SELL</span>
+            <div class="gd-prob-track"><div id="gd-bar-sell" class="gd-prob-fill sell" style="width:0%"></div></div>
+            <span id="gd-val-sell" class="gd-prob-val">—</span>
+          </div>
+          <div class="gd-prob-row">
+            <span class="gd-prob-label wait">WAIT</span>
+            <div class="gd-prob-track"><div id="gd-bar-wait" class="gd-prob-fill wait" style="width:0%"></div></div>
+            <span id="gd-val-wait" class="gd-prob-val">—</span>
+          </div>
+        </div>
+
+        <div class="gd-metrics-grid">
+          <div class="gd-metric-box">
+            <span class="gd-metric-label">Setup Valid</span>
+            <strong id="gd-setup-valid" class="gd-metric-val">—</strong>
+          </div>
+          <div class="gd-metric-box">
+            <span class="gd-metric-label">HTF Align</span>
+            <strong id="gd-htf-align" class="gd-metric-val">—</strong>
+          </div>
+          <div class="gd-metric-box">
+            <span class="gd-metric-label">Reversal Risk</span>
+            <strong id="gd-reversal-risk" class="gd-metric-val">—</strong>
+          </div>
+          <div class="gd-metric-box">
+            <span class="gd-metric-label">Quality</span>
+            <strong id="gd-quality" class="gd-metric-val">—</strong>
+          </div>
+        </div>
+
+        <div class="td-action-row">
+          <button type="button" id="gd-evaluate-btn" class="quiet td-auto-btn gd-eval-btn">Evaluate Decision 2</button>
+          <span id="gd-meta" class="td-metrics" hidden></span>
+        </div>
+        <p id="gd-status-text" class="td-status-text idle" role="status" aria-live="polite">Checks server GEMINI_API_KEY status…</p>
+      </section>
+
+      <section class="card gl-card" id="gemini-live-card" aria-label="Gemini Live 4 real-time voice and chart co-pilot">
+        <div class="td-header">
+          <div class="td-title-wrap">
+            <span class="td-badge gl-badge">LIVE 4</span>
+            <h2 class="td-title">Voice &amp; Chart Coach</h2>
+          </div>
+          <span id="gl-status-badge" class="td-status-badge idle" aria-live="polite">CHECKING</span>
+        </div>
+
+        <div class="td-action-row">
+          <button type="button" id="gl-connect-btn" class="primary td-scan-btn">Start Live 4</button>
+          <button type="button" id="gl-mic-btn" class="quiet td-auto-btn" disabled aria-pressed="false">Mic Off</button>
+          <button type="button" id="gl-context-btn" class="quiet td-auto-btn" disabled title="Push latest Twelve Data snapshot into Live 4">Sync Data</button>
+        </div>
+
+        <div class="gl-prompt-row">
+          <label class="field-label sr-only" for="gl-prompt-input">Ask Gemini Live 4</label>
+          <input id="gl-prompt-input" type="text" placeholder="Ask about entry, stop, invalidation…" autocomplete="off" disabled aria-label="Ask Gemini Live 4">
+          <button type="button" id="gl-send-btn" class="quiet td-auto-btn" disabled>Send</button>
+        </div>
+
+        <div id="gl-transcript" class="gl-transcript" role="log" aria-live="polite" aria-label="Gemini Live 4 transcript">
+          <p class="gl-transcript-empty">Connect Gemini Live 4 for real-time voice coaching and live transcripts synced with your Twelve Data scalps.</p>
+        </div>
+        <p id="gl-status-text" class="td-status-text idle" role="status" aria-live="polite">Checking Gemini Live 4 server status…</p>
+      </section>
+
       <section class="card share-card">
         <div class="capture-action-row">
           <button type="button" id="share" class="wide primary">Share tab</button>
@@ -477,6 +612,16 @@
           <option value="light">Light</option>
         </select>
       </div>
+      <div class="card settings-card" id="td-settings-card">
+        <h2>Twelve Data API key</h2>
+        <p id="td-key-state" class="key-state" role="status" aria-live="polite">Checking Twelve Data key…</p>
+        <label class="field-label" for="td-api-key">Enter a key for fast live scalping data (FX, Gold, Crypto, Stocks)</label>
+        <div class="key-field"><input id="td-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste Twelve Data API key"><button id="td-reveal-key" type="button" class="icon-button" aria-label="Show entered Twelve Data key">Show</button></div>
+        <div class="button-row"><button id="td-save-key" type="button" class="primary">Save key</button><button id="td-remove-key" type="button" class="quiet" disabled>Remove key</button></div>
+        <p id="td-key-message" role="alert"></p>
+        <p class="fine-print">Kept strictly on the local server (or via TWELVE_DATA_API_KEY env var). Higher timeframes are cached automatically to keep signals fast and conserve free-tier credits (8 req/min).</p>
+      </div>
+
       <div class="card settings-card">
         <h2>Gemini API key</h2>
         <p id="key-state" class="key-state" role="status" aria-live="polite">Checking saved key…</p>
@@ -505,21 +650,21 @@
         <div class="model-info-box">
           <div class="model-info-row">
             <span class="model-info-badge live">LIVE</span>
-            <span class="model-info-title">gemini-3.8-live</span>
-            <span class="model-info-desc">Multi-timeframe TradingView chart analysis</span>
+            <span class="model-info-title">gemini-4-live</span>
+            <span class="model-info-desc">Real-time voice &amp; chart scalping co-pilot</span>
           </div>
           <div class="model-info-row">
-            <span class="model-info-badge strategy">NEWS</span>
-            <span class="model-info-title">Gemini 3.5 Flash-Lite</span>
-            <span class="model-info-desc">Web-grounded market news &amp; macro research</span>
+            <span class="model-info-badge strategy">DECISION</span>
+            <span class="model-info-title">gemini-decision-2</span>
+            <span class="model-info-desc">Calibrated BUY/SELL/WAIT &amp; risk gating (0 output tokens)</span>
           </div>
           <div class="model-info-row">
-            <span class="model-info-badge strategy">FALLBACK</span>
-            <span class="model-info-title">Gemini 3.1 Flash-Lite</span>
-            <span class="model-info-desc">Automatic fallback if primary news model fails</span>
+            <span class="model-info-badge strategy">DATA</span>
+            <span class="model-info-title">Twelve Data API</span>
+            <span class="model-info-desc">Multi-timeframe OHLCV candles for fast scalping</span>
           </div>
         </div>
-        <p class="fine-print">Real-time chart vision is powered by gemini-3.8-live, paired with web-grounded market news research via Gemini 3.5 Flash-Lite (with Gemini 3.1 Flash-Lite fallback).</p>
+        <p class="fine-print">Live preview coaching uses gemini-4-live over a server-side WebSocket bridge and calibrated gating uses gemini-decision-2 via process.env.GEMINI_API_KEY (never exposed to the browser).</p>
       </div>
 
       <div class="card settings-card">
