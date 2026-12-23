@@ -73,12 +73,18 @@
     el.badge.className = "td-status-badge " + kind;
   }
 
+  function showKeyMessage(text, kind = "error") {
+    if (!el.keyMessage) return;
+    el.keyMessage.textContent = text;
+    el.keyMessage.classList.toggle("saved", kind === "saved");
+  }
+
   function renderKeyState() {
     if (el.keyState) {
       if (configured) {
         el.keyState.textContent = keySource === "env"
           ? "Configured via server environment (TWELVE_DATA_API_KEY)"
-          : "Saved on server for this session";
+          : "Custom key saved on server for this session";
         el.keyState.classList.add("saved");
       } else {
         el.keyState.textContent = "No Twelve Data key configured";
@@ -86,7 +92,8 @@
       }
     }
     if (el.removeKey) {
-      el.removeKey.disabled = !configured || keySource === "env";
+      el.removeKey.disabled = keySource !== "session";
+      el.removeKey.textContent = keySource === "session" ? "Remove custom key" : "Remove key";
     }
     if (el.openSettingsBtn) {
       el.openSettingsBtn.hidden = configured;
@@ -139,7 +146,17 @@
   async function refreshKeyStatus() {
     try {
       const resp = await fetch("/api/twelvedata/status", { cache: "no-store" });
-      if (!resp.ok) return;
+      if (!resp.ok) {
+        configured = false;
+        keySource = "none";
+        if (el.keyState) {
+          el.keyState.textContent = `Could not verify Twelve Data key (HTTP ${resp.status}).`;
+          el.keyState.classList.remove("saved");
+        }
+        setBadge("OFFLINE", "err");
+        setStatus("Could not verify Twelve Data API status on the server.", "err");
+        return;
+      }
       const data = await resp.json();
       configured = Boolean(data.configured);
       keySource = data.source || "none";
@@ -150,6 +167,13 @@
         setStatus("Ready for fast scalping scans. Pick a pair and click Scan Now.", "ready");
       }
     } catch {
+      configured = false;
+      keySource = "none";
+      if (el.keyState) {
+        el.keyState.textContent = "Server unreachable — could not check or save Twelve Data key.";
+        el.keyState.classList.remove("saved");
+      }
+      setBadge("OFFLINE", "err");
       setStatus("Could not reach the local analysis server.", "err");
     }
   }
@@ -419,61 +443,90 @@
     });
   }
 
-  if (el.saveKey && el.keyInput) {
-    el.saveKey.addEventListener("click", async () => {
-      const key = el.keyInput.value.trim();
-      if (el.keyMessage) el.keyMessage.textContent = "";
-      if (key.length < 8) {
-        if (el.keyMessage) el.keyMessage.textContent = "Enter a valid Twelve Data API key before saving.";
+  async function handleSaveKey() {
+    if (!el.keyInput || !el.saveKey) return;
+    const key = el.keyInput.value.trim().replace(/^["']|["']$/g, "").trim();
+    showKeyMessage("");
+    if (key.length < 8) {
+      showKeyMessage("Enter a valid Twelve Data API key (at least 8 characters) before saving.");
+      el.keyInput.focus();
+      return;
+    }
+    el.saveKey.disabled = true;
+    const originalLabel = el.saveKey.textContent;
+    el.saveKey.textContent = "Saving…";
+    try {
+      const resp = await fetch("/api/twelvedata/key", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apiKey: key })
+      });
+      const data = await resp.json().catch(() => ({ ok: false, error: `Save failed (HTTP ${resp.status}).` }));
+      if (!resp.ok || !data.ok) {
+        showKeyMessage(data.error || "Could not save API key.");
         return;
       }
-      el.saveKey.disabled = true;
-      try {
-        const resp = await fetch("/api/twelvedata/key", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ apiKey: key })
-        });
-        const data = await resp.json().catch(() => ({ ok: false, error: "Save failed." }));
-        if (!resp.ok || !data.ok) {
-          if (el.keyMessage) el.keyMessage.textContent = data.error || "Could not save API key.";
-          return;
-        }
-        el.keyInput.value = "";
-        el.keyInput.type = "password";
-        if (el.revealKey) el.revealKey.textContent = "Show";
-        configured = true;
-        keySource = data.source || "session";
-        renderKeyState();
-        setBadge("READY", "ready");
-        setStatus("Twelve Data API key saved. Click Scan Now for a fast scalping signal.", "ready");
-      } catch {
-        if (el.keyMessage) el.keyMessage.textContent = "Network error while saving key.";
-      } finally {
-        el.saveKey.disabled = false;
+      el.keyInput.value = "";
+      el.keyInput.type = "password";
+      if (el.revealKey) el.revealKey.textContent = "Show";
+      configured = true;
+      keySource = data.source || "session";
+      renderKeyState();
+      showKeyMessage("Twelve Data API key saved and active for this session.", "saved");
+      setBadge("READY", "ready");
+      setStatus("Twelve Data API key saved. Click Scan Now for a fast scalping signal.", "ready");
+    } catch {
+      showKeyMessage("Network error while saving key. Make sure the server is running.");
+    } finally {
+      el.saveKey.disabled = false;
+      el.saveKey.textContent = originalLabel;
+    }
+  }
+
+  if (el.saveKey && el.keyInput) {
+    el.saveKey.addEventListener("click", () => {
+      void handleSaveKey();
+    });
+    el.keyInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        void handleSaveKey();
       }
     });
   }
 
   if (el.removeKey) {
     el.removeKey.addEventListener("click", async () => {
-      if (el.keyMessage) el.keyMessage.textContent = "";
+      showKeyMessage("");
       el.removeKey.disabled = true;
       try {
         const resp = await fetch("/api/twelvedata/key", { method: "DELETE" });
         const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          showKeyMessage(data.error || `Could not remove key (HTTP ${resp.status}).`);
+          return;
+        }
         configured = Boolean(data.configured);
         keySource = data.source || "none";
-        stopAutoScan(true);
-        renderKeyState();
         if (!configured) {
+          stopAutoScan(true);
+          showKeyMessage("Twelve Data API key removed.", "saved");
           setStatus("Twelve Data API key removed.", "warn");
+        } else {
+          showKeyMessage("Custom key removed. Reverted to server TWELVE_DATA_API_KEY.", "saved");
         }
       } catch {
-        if (el.keyMessage) el.keyMessage.textContent = "Could not remove key.";
+        showKeyMessage("Could not reach server to remove key.");
       } finally {
         renderKeyState();
       }
+    });
+  }
+
+  const settingsToggleBtn = $("settings");
+  if (settingsToggleBtn) {
+    settingsToggleBtn.addEventListener("click", () => {
+      void refreshKeyStatus();
     });
   }
 

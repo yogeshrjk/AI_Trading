@@ -57,9 +57,11 @@ const MAX_DECISION_BODY_BYTES = 1_500_000;
 const TD_FETCH_TIMEOUT_MS = 10_000;
 
 function getTwelveDataKeyInfo() {
+  if (sessionTwelveDataKey.length >= 8) {
+    return { key: sessionTwelveDataKey, configured: true, source: "session" };
+  }
   const envKey = String(process.env.TWELVE_DATA_API_KEY || "").trim();
   if (envKey.length >= 8) return { key: envKey, configured: true, source: "env" };
-  if (sessionTwelveDataKey.length >= 8) return { key: sessionTwelveDataKey, configured: true, source: "session" };
   return { key: "", configured: false, source: "none" };
 }
 
@@ -176,8 +178,12 @@ function injectPreviewShim(html, { addBaseHref = false } = {}) {
     out = out.replace(/<head([^>]*)>/i, '<head$1>\n  <base href="/sidepanel/">');
   }
   const shimTag = '  <script src="/web-shim.js"></script>\n';
-  const tdTag = '\n  <script src="/sidepanel/twelvedata-client.js" defer></script>';
-  const geminiTag = '\n  <script src="/sidepanel/gemini-live-client.js" defer></script>';
+  const tdTag = out.includes("twelvedata-client.js")
+    ? ""
+    : '\n  <script src="/sidepanel/twelvedata-client.js" defer></script>';
+  const geminiTag = out.includes("gemini-live-client.js")
+    ? ""
+    : '\n  <script src="/sidepanel/gemini-live-client.js" defer></script>';
   if (out.includes('<script type="module" src="panel.js"></script>')) {
     out = out.replace(
       '<script type="module" src="panel.js"></script>',
@@ -266,14 +272,14 @@ async function handleApiRequest(req, res, pathname) {
 
   if (pathname === "/api/twelvedata/key" && req.method === "POST") {
     const body = await readJsonBody(req);
-    const key = String(body.apiKey || "").trim();
-    if (key.length < 8 || key.length > 128 || !/^[A-Za-z0-9_-]+$/.test(key)) {
-      sendJson(res, 400, { ok: false, error: "Enter a valid Twelve Data API key (8–128 alphanumeric characters)." });
+    const key = String(body.apiKey || "").trim().replace(/^["']|["']$/g, "").trim();
+    if (key.length < 8 || key.length > 128 || !/^[A-Za-z0-9._-]+$/.test(key)) {
+      sendJson(res, 400, { ok: false, error: "Enter a valid Twelve Data API key (8–128 letters, digits, _, -, or .)." });
       return true;
     }
     sessionTwelveDataKey = key;
     tdCandleCache.clear();
-    sendJson(res, 200, { ok: true, configured: true, source: getTwelveDataKeyInfo().source });
+    sendJson(res, 200, { ok: true, configured: true, source: "session" });
     return true;
   }
 

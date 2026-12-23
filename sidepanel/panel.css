@@ -2411,11 +2411,16 @@ select.dropdown {
   flex: 1;
 }
 
-#key-message {
+#key-message,
+#td-key-message {
   color: var(--sell);
   font-size: 11px;
   min-height: 16px;
   margin: 8px 0 0;
+}
+
+#td-key-message.saved {
+  color: var(--buy);
 }
 
 .model-info-box {
