@@ -3083,6 +3083,14 @@ if (elements["smc-countertrend-toggle"]) {
   });
 }
 
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("tvcc:status", (event) => {
+    if (event?.detail && typeof event.detail === "object") {
+      updateState(event.detail);
+    }
+  });
+}
+
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.target === "panel" && message.type === "STATUS") {
     updateState(message.status);

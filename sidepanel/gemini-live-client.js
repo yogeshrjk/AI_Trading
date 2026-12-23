@@ -287,6 +287,17 @@
   }
 
   async function refreshGeminiStatus() {
+    const isHttpOrigin = window.location.protocol === "http:" || window.location.protocol === "https:";
+    if (!isHttpOrigin) {
+      geminiConfigured = false;
+      setBadge(el.gdBadge, "SERVER ONLY", "idle");
+      setStatus(el.gdStatus, "Gemini Decision 2 runs via the optional web server. Direct Twelve Data scalping works without a server.", "idle");
+      setBadge(el.glBadge, "SERVER ONLY", "idle");
+      setStatus(el.glStatus, "Use the Gemini API key setting below for direct extension chart analysis.", "idle");
+      if (el.gdEvalBtn) el.gdEvalBtn.disabled = true;
+      if (el.glConnectBtn) el.glConnectBtn.disabled = true;
+      return;
+    }
     try {
       const resp = await fetch("/api/gemini/status", { cache: "no-store" });
       if (!resp.ok) throw new Error("status failed");
@@ -296,10 +307,13 @@
       if (data.liveModel) liveModel = String(data.liveModel);
       renderConfigState();
     } catch {
-      setBadge(el.gdBadge, "OFFLINE", "err");
-      setStatus(el.gdStatus, "Could not reach server Gemini status endpoint.", "err");
-      setBadge(el.glBadge, "OFFLINE", "err");
-      setStatus(el.glStatus, "Could not reach server Gemini status endpoint.", "err");
+      geminiConfigured = false;
+      setBadge(el.gdBadge, "OFFLINE", "idle");
+      setStatus(el.gdStatus, "No local server detected. Direct Twelve Data scalping still works without a server.", "idle");
+      setBadge(el.glBadge, "OFFLINE", "idle");
+      setStatus(el.glStatus, "No local server detected for the Live 4 WebSocket bridge.", "idle");
+      if (el.gdEvalBtn) el.gdEvalBtn.disabled = true;
+      if (el.glConnectBtn) el.glConnectBtn.disabled = true;
     }
   }
 

@@ -83,30 +83,30 @@
     async setAccessLevel() {
       return undefined;
     },
-    async get(keys) {
+    async get(keys, callback) {
       const all = readAllLocal();
-      if (keys == null) return all;
-      if (typeof keys === "string") {
-        return keys in all ? { [keys]: all[keys] } : {};
-      }
-      if (Array.isArray(keys)) {
-        const res = {};
+      let result = {};
+      if (keys == null) {
+        result = all;
+      } else if (typeof keys === "string") {
+        result = keys in all ? { [keys]: all[keys] } : {};
+      } else if (Array.isArray(keys)) {
         for (const k of keys) {
-          if (k in all) res[k] = all[k];
+          if (k in all) result[k] = all[k];
         }
-        return res;
-      }
-      if (typeof keys === "object") {
-        const res = {};
+      } else if (typeof keys === "object") {
         for (const [k, defVal] of Object.entries(keys)) {
-          res[k] = k in all ? all[k] : defVal;
+          result[k] = k in all ? all[k] : defVal;
         }
-        return res;
       }
-      return {};
+      if (typeof callback === "function") callback(result);
+      return result;
     },
-    async set(items) {
-      if (!items || typeof items !== "object") return;
+    async set(items, callback) {
+      if (!items || typeof items !== "object") {
+        if (typeof callback === "function") callback();
+        return;
+      }
       const changes = {};
       const prev = readAllLocal();
       for (const [k, v] of Object.entries(items)) {
@@ -117,8 +117,9 @@
         changes[k] = { oldValue, newValue: v };
       }
       emitStorageChanged(changes);
+      if (typeof callback === "function") callback();
     },
-    async remove(keys) {
+    async remove(keys, callback) {
       const list = Array.isArray(keys) ? keys : [keys];
       const prev = readAllLocal();
       const changes = {};
@@ -133,6 +134,7 @@
         }
       }
       emitStorageChanged(changes);
+      if (typeof callback === "function") callback();
     }
   };
 

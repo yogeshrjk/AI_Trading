@@ -619,7 +619,7 @@
         <div class="key-field"><input id="td-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste Twelve Data API key"><button id="td-reveal-key" type="button" class="icon-button" aria-label="Show entered Twelve Data key">Show</button></div>
         <div class="button-row"><button id="td-save-key" type="button" class="primary">Save key</button><button id="td-remove-key" type="button" class="quiet" disabled>Remove key</button></div>
         <p id="td-key-message" role="alert"></p>
-        <p class="fine-print">Kept strictly on the local server (or via TWELVE_DATA_API_KEY env var). Higher timeframes are cached automatically to keep signals fast and conserve free-tier credits (8 req/min).</p>
+        <p class="fine-print">Saved only in this browser profile's storage and fetched directly from api.twelvedata.com (no server required). Higher timeframes are cached automatically to keep signals fast and conserve free-tier credits (8 req/min).</p>
       </div>
 
       <div class="card settings-card">
@@ -722,7 +722,7 @@
   <video id="tab-video" autoplay muted playsinline hidden></video>
   <canvas id="work-canvas" hidden></canvas>
   <script type="module" src="panel.js"></script>
-  <script src="twelvedata-client.js" defer></script>
+  <script type="module" src="twelvedata-client.js"></script>
   <script src="gemini-live-client.js" defer></script>
 </body>
 </html>
