@@ -387,14 +387,14 @@ export function summarizeCandlesForAi(candles, limit = 6) {
 }
 
 /**
- * Intraday context cycle: inspect higher timeframes, confirm the 15m primary
- * setup, check 5m entry timing, then leave 15m visible. The final visible
- * timeframe is always intraday and is visually verified by the orchestrator.
+ * Intraday context cycle: inspect higher timeframes (4h context, 1h trend),
+ * confirm the 15m setup, check 5m entry timing, then leave 5m visible.
+ * The final visible timeframe is always intraday and is visually verified by the orchestrator.
  */
 export function buildIntradayContextSteps({
-  primaryTimeframe = "15m",
-  entryTimeframe = "5m",
-  higherTimeframes = ["1h", "4h", "1D"]
+  primaryTimeframe = "5m",
+  entryTimeframe = "15m",
+  higherTimeframes = ["4h", "1h", "1D"]
 } = {}) {
   const primary = TIMEFRAME_TO_TV_CODE[primaryTimeframe] ? primaryTimeframe : "15m";
   const entry = TIMEFRAME_TO_TV_CODE[entryTimeframe] ? entryTimeframe : "5m";
@@ -424,15 +424,15 @@ export function buildIntradayContextSteps({
 }
 
 /**
- * Scalping cycle: capture 5m trend context, then 1m entry confirmation and
- * leave TradingView on 1m for signal monitoring.
+ * Scalping cycle: capture 1h direction, then 15m setup and 5m entry confirmation,
+ * leave TradingView on 5m for signal monitoring.
  */
 export function buildScalpingContextSteps({
-  contextTimeframe = "5m",
-  entryTimeframe = "1m"
+  contextTimeframe = "15m",
+  entryTimeframe = "5m"
 } = {}) {
-  const context = TIMEFRAME_TO_TV_CODE[contextTimeframe] ? contextTimeframe : "5m";
-  const entry = TIMEFRAME_TO_TV_CODE[entryTimeframe] ? entryTimeframe : "1m";
+  const context = TIMEFRAME_TO_TV_CODE[contextTimeframe] ? contextTimeframe : "15m";
+  const entry = TIMEFRAME_TO_TV_CODE[entryTimeframe] ? entryTimeframe : "5m";
   const rawSteps = [];
   rawSteps.push(
     { type: "SWITCH_TIMEFRAME", timeframe: context },
@@ -460,7 +460,7 @@ export function buildMinimalModeSteps({
   const cleanMain = TIMEFRAME_TO_TV_CODE[normalizeTimeframe(String(mainTimeframe || "5m"), { tradingViewContext: true })]
     ? normalizeTimeframe(String(mainTimeframe || "5m"), { tradingViewContext: true })
     : "5m";
-  const defaultSeq = mode === "SCALPING" ? ["15m", "5m", "1m"] : ["1h", "15m", "5m"];
+  const defaultSeq = mode === "SCALPING" ? ["1h", "15m", "5m"] : ["4h", "1h", "15m", "5m"];
   const requestedSet = new Set(
     (Array.isArray(missingTimeframes) && missingTimeframes.length ? missingTimeframes : [])
       .map((tf) => normalizeTimeframe(String(tf || ""), { tradingViewContext: true }))

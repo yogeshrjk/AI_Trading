@@ -957,6 +957,10 @@ a:focus-visible {
   background: var(--surface-inset);
 }
 
+.setup-why-box {
+  margin-bottom: 8px;
+}
+
 .analysis-label {
   display: inline-block;
   font-size: 8.5px;
@@ -1481,6 +1485,78 @@ a:focus-visible {
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface-inset);
+}
+
+.strategy-radar-panel {
+  margin-top: 9px;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-inset);
+}
+
+.strategy-radar-panel > summary,
+.strategy-radar-row-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.strategy-radar-panel > summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.strategy-radar-note {
+  margin: 7px 0;
+  color: var(--text-muted);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.strategy-radar-list {
+  display: grid;
+  gap: 5px;
+}
+
+.strategy-radar-row {
+  padding: 6px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.strategy-radar-name {
+  color: var(--text-secondary);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.strategy-radar-status {
+  color: var(--text-muted);
+  font-size: 8px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.strategy-radar-row.confirmed .strategy-radar-status {
+  color: var(--buy);
+}
+
+.strategy-radar-row.forming .strategy-radar-status,
+.strategy-radar-row.context .strategy-radar-status {
+  color: var(--wait);
+}
+
+.strategy-radar-detail {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 9px;
+  line-height: 1.4;
 }
 
 .indicator-header,

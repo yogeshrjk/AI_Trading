@@ -129,8 +129,12 @@
           </div>
         </div>
 
-        <div class="analysis-summary-box">
+        <div id="signal-why-section" class="analysis-summary-box setup-why-box" hidden>
           <span class="analysis-label">WHY THIS SETUP</span>
+          <p id="signal-why-detail" class="signal-detail"></p>
+        </div>
+        <div class="analysis-summary-box">
+          <span id="signal-detail-label" class="analysis-label">WHAT I'M WAITING FOR</span>
           <p id="signal-detail" class="signal-detail">WAIT — No high-quality setup currently. Share a TradingView tab to begin analysis.</p>
           <ul id="signal-smc-reasons" class="signal-smc-reasons" hidden></ul>
           <p id="signal-invalidation" class="signal-invalidation" hidden></p>
@@ -144,16 +148,16 @@
           <div class="mode-segmented" role="group" aria-label="Trading style">
             <button type="button" class="mode-segment" data-mode="SCALPING" aria-pressed="false">
               <span class="mode-segment-title">Scalping</span>
-              <span class="mode-segment-sub">15m bias · 5m setup · 1m entry</span>
+              <span class="mode-segment-sub">1h direction · 15m setup · 5m entry</span>
             </button>
             <button type="button" class="mode-segment active" data-mode="INTRADAY" aria-pressed="true">
               <span class="mode-segment-title">Intraday</span>
-              <span class="mode-segment-sub">1h bias · 15m setup · 5m entry</span>
+              <span class="mode-segment-sub">4h context · 1h trend · 15m setup · 5m entry</span>
             </button>
           </div>
           <select id="trading-mode-select" class="mode-select sr-only" aria-describedby="chart-method-note">
-            <option value="SCALPING">Scalping · 15m bias / 5m setup / 1m entry</option>
-            <option value="INTRADAY">Intraday · 1h bias / 15m setup / 5m entry</option>
+            <option value="SCALPING">Scalping · 1h direction / 15m setup / 5m entry</option>
+            <option value="INTRADAY">Intraday · 4h context / 1h trend / 15m setup / 5m entry</option>
           </select>
           <p id="chart-method-note" class="chart-method-note">Trend → key levels → closed candle confirmation. No confirmation means WAIT.</p>
         </div>
@@ -292,6 +296,15 @@
               <div id="smc-detail" class="smc-detail">Scanning chart for Market Structure (HH/HL/LH/LL), Liquidity Pools (BSL/SSL/EQH/EQL/PDH/PDL), Sweeps, and Supply/Demand zones…</div>
             </div>
 
+            <details id="strategy-radar-panel" class="strategy-radar-panel" open>
+              <summary>
+                <span>STRATEGY OPPORTUNITY RADAR</span>
+                <span id="strategy-radar-count" class="section-state">Waiting</span>
+              </summary>
+              <p class="strategy-radar-note">Context only - these detections do not trigger signals or trades.</p>
+              <div id="strategy-radar-list" class="strategy-radar-list" role="list" aria-label="Context-only strategy detections"></div>
+            </details>
+
             <div class="strategy-section" id="news-section">
               <div class="strategy-header">
                 <span class="strategy-badge"><svg class="lucide lucide-globe" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> WEB MARKET RESEARCH</span>
@@ -380,7 +393,6 @@
           <section class="card history-card" id="history-section">
             <div class="history-header">
               <div class="history-title-row">
-                <span class="history-badge">JOURNAL</span>
                 <h2>Signal History</h2>
               </div>
               <div class="history-actions">
@@ -429,8 +441,7 @@
           <section class="card debug-card" id="debug-section">
             <div class="debug-header" id="debug-header">
               <div class="debug-title-row">
-                <span class="debug-badge">CONSOLE</span>
-                <h2>Live Log Console</h2>
+                <h2>Debug Log Console</h2>
               </div>
               <div class="debug-actions">
                 <button type="button" id="clear-debug" class="debug-btn" title="Clear console">Clear</button>
@@ -515,8 +526,8 @@
         <h2>SMC Strategy &amp; Risk Rules</h2>
         <label class="field-label" for="smc-strict-select">Signal Confirmation Mode</label>
         <select id="smc-strict-select" class="dropdown">
-          <option value="strict" selected>Full 6-Step SMC Setup (Default)</option>
-          <option value="hybrid">Hybrid AI + Technical Confluence</option>
+          <option value="strict">Full 6-Step SMC Setup</option>
+          <option value="hybrid" selected>Balanced AI + Technical Confluence (Default)</option>
         </select>
 
         <label class="field-label" for="smc-min-rr-select">Minimum Risk-to-Reward</label>

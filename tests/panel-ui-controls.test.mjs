@@ -68,10 +68,16 @@ test("modern sidebar controls: theme toggle, workspace tabs, segmented trading s
 
   const store = new Map();
   const nodes = new Map();
+  const removedIds = new Set();
   const getEl = (id) => {
     if (!nodes.has(id)) nodes.set(id, makeNode("div", id));
     return nodes.get(id);
   };
+  const signalCard = getEl("ai-card");
+  signalCard.remove = () => removedIds.add(signalCard.id);
+  const tvHud = Object.assign(makeNode("div", "tv-ai-overlay"), {
+    remove() { removedIds.add(this.id); }
+  });
 
   const tabContext = Object.assign(makeNode("button", "tab-btn-context"), { dataset: { tab: "context" } });
   const tabSizing = Object.assign(makeNode("button", "tab-btn-sizing"), { dataset: { tab: "sizing" } });
@@ -124,6 +130,8 @@ test("modern sidebar controls: theme toggle, workspace tabs, segmented trading s
       if (sel === ".workspace-tab") return tabs;
       if (sel === ".workspace-panel") return panels;
       if (sel === ".mode-segment") return modeSegments;
+      if (sel.includes('[id^="tv-ai-"]')) return [tvHud];
+      if (sel.includes('[id*="ai-"]')) return [signalCard, tvHud];
       return [];
     }
   };
@@ -152,6 +160,8 @@ test("modern sidebar controls: theme toggle, workspace tabs, segmented trading s
     uiModuleCounter += 1;
     await import(`../sidepanel/panel.js?ui-controls=${uiModuleCounter}`);
     await new Promise((r) => setImmediate(r));
+    assert.equal(removedIds.has("ai-card"), false, "HUD cleanup must preserve the signal card");
+    assert.equal(removedIds.has("tv-ai-overlay"), true, "HUD cleanup should remove TradingView HUD nodes");
 
     // 1. Quick theme toggle syncs body dataset, localStorage, and theme-select
     assert.equal(body.dataset.theme, "dark");

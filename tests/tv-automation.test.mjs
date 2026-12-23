@@ -634,7 +634,7 @@ test("3. Gemini Live can call chart automation tool, receive verified WebSocket 
   }
 });
 
-test("4. tv-automation renders visible cursor, click ripple, keyboard HUD, highlights, and verifiable actionLog without drawing previews", async () => {
+test("4. tv-automation hides the AI cursor during timeframe switches while retaining click ripple and highlights", async () => {
   const originals = {
     window: globalThis.window,
     document: globalThis.document,
@@ -719,7 +719,9 @@ test("4. tv-automation renders visible cursor, click ripple, keyboard HUD, highl
   const btn1m = new VisualMockEl("button", { "data-value": "1", className: "btn isInteractive-123" }, "1m");
   const btn15m = new VisualMockEl("button", { "data-value": "15", "aria-checked": "false", className: "btn isInteractive-123" }, "15m");
   const btn1h = new VisualMockEl("button", { "data-value": "60", "aria-checked": "true", className: "btn isActive-123" }, "1h");
+  let cursorOpacityAtTimeframeClick = null;
   btn15m.addEventListener("click", () => {
+    cursorOpacityAtTimeframeClick = createdNodes.find((n) => n.id === "tv-ai-cursor")?.style.opacity;
     activeTf = "15";
     btn15m.setAttribute("aria-checked", "true");
     btn15m.className = "btn isActive-123";
@@ -823,6 +825,7 @@ test("4. tv-automation renders visible cursor, click ripple, keyboard HUD, highl
     // Visual overlay assertions (animated cursor, click ripple and highlights)
     assert.ok(createdNodes.some((n) => n.id === "tv-ai-automation-layer"), "Must create visible automation overlay layer");
     assert.ok(createdNodes.some((n) => n.id === "tv-ai-cursor"), "Must render animated AI mouse cursor");
+    assert.equal(cursorOpacityAtTimeframeClick, "0", "AI cursor must stay hidden while the timeframe selection is clicked");
     assert.ok(createdNodes.some((n) => n.className === "tv-ai-click-ripple"), "Must render blue click ripple elements");
     assert.ok(createdNodes.some((n) => n.className === "tv-ai-highlight-box" && n.style.borderColor === "#22c55e"), "Must visibly highlight verified timeframe selection");
     assert.equal(createdNodes.some((n) => n.className === "tv-ai-drawing-preview"), false, "The extension must not add chart drawings.");
@@ -850,7 +853,7 @@ test("4. tv-automation renders visible cursor, click ripple, keyboard HUD, highl
 test("5. Initial timeframe planning does not auto-apply default indicators before Gemini inspects the chart", () => {
   const steps = buildScalpingContextSteps();
   assert.deepEqual(steps.filter((step) => step.type === "ADD_INDICATOR"), []);
-  assert.deepEqual(steps.filter((step) => step.type === "SWITCH_TIMEFRAME").map((step) => step.timeframe), ["5m", "1m"]);
+  assert.deepEqual(steps.filter((step) => step.type === "SWITCH_TIMEFRAME").map((step) => step.timeframe), ["15m", "5m"]);
 });
 
 test("6. tv-automation clicks modern <div class='value-EzLGe8ai'>1m</div> toolbar button to upgrade to 15m and never re-adds a visible indicator", async () => {
@@ -1176,7 +1179,7 @@ test("8. Chart drawing plans stay disabled while intraday context captures 15m a
   assert.ok(context.some((step) => step.timeframe === "4h"));
   assert.ok(context.some((step) => step.timeframe === "1D"));
   assert.ok(context.some((step) => step.timeframe === "5m"));
-  assert.equal(context.at(-3).timeframe, "15m");
+  assert.equal(context.at(-2).timeframe, "15m");
   assert.equal(context.at(-1).type, "CAPTURE_STATE");
   assert.ok(!context.some((step) => step.timeframe === "1m"));
   assert.ok(!context.some((step) => step.type === "SCROLL_CHART"));
@@ -1185,23 +1188,23 @@ test("8. Chart drawing plans stay disabled while intraday context captures 15m a
 test("9. Scalping and intraday use separate timeframe pairs", () => {
   const scalping = buildScalpingContextSteps();
   const scalpingSwitches = scalping.filter((step) => step.type === "SWITCH_TIMEFRAME").map((step) => step.timeframe);
-  assert.deepEqual(scalpingSwitches, ["5m", "1m"], "Scalping uses faster 1m entries with 5m context and finishes on 1m.");
+  assert.deepEqual(scalpingSwitches, ["15m", "5m"], "Scalping uses 15m setup context and 5m entry (finishes on 5m main)");
   assert.equal(scalping.at(-1).type, "CAPTURE_STATE");
 
   const intraday = buildIntradayContextSteps();
   const intradaySwitches = intraday.filter((step) => step.type === "SWITCH_TIMEFRAME").map((step) => step.timeframe);
   assert.ok(intradaySwitches.includes("15m"));
   assert.ok(intradaySwitches.includes("5m"));
-  assert.equal(intradaySwitches.at(-1), "15m", "Intraday uses 15m setup with 5m confirmation and finishes on 15m.");
+  assert.equal(intradaySwitches.at(-1), "5m", "Intraday uses 15m setup with 5m confirmation and finishes on 5m primary");
   assert.equal(intradaySwitches.includes("1m"), false);
   assert.ok(intraday.filter((step) => step.type === "CAPTURE_STATE").every((step) => step.waitForCandles),
     "Intraday captures must wait for real candle history on each required timeframe.");
   assert.deepEqual(intraday.filter((step) => step.type === "CAPTURE_STATE").map((step) => step.timeframe),
-    ["1h", "4h", "1D", "15m", "5m", "15m"], "Each intraday capture must name its exact target timeframe.");
+    ["1h", "4h", "1D", "5m", "15m", "5m"], "Each intraday capture must name its exact target timeframe.");
   assert.ok(scalping.filter((step) => step.type === "CAPTURE_STATE").every((step) => step.waitForCandles),
     "Scalping captures must wait for real candle history on each required timeframe.");
   assert.deepEqual(scalping.filter((step) => step.type === "CAPTURE_STATE").map((step) => step.timeframe),
-    ["5m", "1m"], "Scalping capture requests must target context and entry timeframes explicitly.");
+    ["15m", "5m"], "Scalping capture requests must target context and entry timeframes explicitly.");
 });
 
 test("10. Concurrent automation tool calls serialize visual verification without superseding pending checks", async () => {
@@ -1565,26 +1568,26 @@ test("11. tv_explore_timeframes verifies final switch via silent-stall REST grac
   }
 });
 
-test("12. buildMinimalModeSteps skips captured timeframes, supports 1h/15m/5m Intraday & 15m/5m/1m Scalping, and keeps 5m main", () => {
+test("12. buildMinimalModeSteps skips captured timeframes, supports 4h/1h/15m/5m Intraday & 1h/15m/5m Scalping, and keeps 5m main", () => {
   const scalp = getTradingModeTimeframes("SCALPING");
   const intra = getTradingModeTimeframes("INTRADAY");
-  assert.deepEqual([scalp.bias, scalp.context, scalp.entry, scalp.primary], ["15m", "5m", "1m", "5m"]);
-  assert.deepEqual([intra.bias, intra.context, intra.entry, intra.primary], ["1h", "15m", "5m", "5m"]);
+  assert.deepEqual([scalp.bias, scalp.context, scalp.entry, scalp.primary], ["1h", "15m", "5m", "5m"]);
+  assert.deepEqual([intra.bias, intra.context, intra.entry, intra.primary], ["4h", "1h", "15m", "5m"]);
   assert.equal(scalp.primary, "5m", "Scalping main entry timeframe must stay 5m");
   assert.equal(intra.primary, "5m", "Intraday main entry timeframe must stay 5m");
 
   // Nothing missing -> 0 switches (avoids unnecessary switching)
   assert.deepEqual(buildMinimalModeSteps({ mode: "INTRADAY", missingTimeframes: [], activeTimeframe: "5m" }), []);
 
-  // Full Intraday missing -> 1h (bias) -> 15m (setup) -> 5m (main entry)
-  const fullIntra = buildMinimalModeSteps({ mode: "INTRADAY", missingTimeframes: ["1h", "15m", "5m"], activeTimeframe: "5m" });
-  assert.deepEqual(fullIntra.filter((s) => s.type === "SWITCH_TIMEFRAME").map((s) => s.timeframe), ["1h", "15m", "5m"]);
+  // Full Intraday missing -> 4h (bias) -> 1h (trend) -> 15m (setup) -> 5m (main entry)
+  const fullIntra = buildMinimalModeSteps({ mode: "INTRADAY", missingTimeframes: ["4h", "1h", "15m", "5m"], activeTimeframe: "5m" });
+  assert.deepEqual(fullIntra.filter((s) => s.type === "SWITCH_TIMEFRAME").map((s) => s.timeframe), ["4h", "1h", "15m", "5m"]);
 
-  // Partial Intraday (1h + 5m already captured, only 15m missing) -> switches to 15m then restores 5m main
+  // Partial Intraday (4h + 1h + 5m already captured, only 15m missing) -> switches to 15m then restores 5m main
   const partIntra = buildMinimalModeSteps({ mode: "INTRADAY", missingTimeframes: ["15m"], activeTimeframe: "5m" });
   assert.deepEqual(partIntra.filter((s) => s.type === "SWITCH_TIMEFRAME").map((s) => s.timeframe), ["15m", "5m"]);
 
-  // Scalping missing 15m & 1m (with 5m setup already captured) -> visits 15m -> 1m -> returns to 5m main
-  const partScalp = buildMinimalModeSteps({ mode: "SCALPING", missingTimeframes: ["15m", "1m"], activeTimeframe: "5m" });
-  assert.deepEqual(partScalp.filter((s) => s.type === "SWITCH_TIMEFRAME").map((s) => s.timeframe), ["15m", "1m", "5m"]);
+  // Scalping missing 1h & 15m (with 5m entry already captured) -> visits 1h -> 15m -> returns to 5m main
+  const partScalp = buildMinimalModeSteps({ mode: "SCALPING", missingTimeframes: ["1h", "15m"], activeTimeframe: "5m" });
+  assert.deepEqual(partScalp.filter((s) => s.type === "SWITCH_TIMEFRAME").map((s) => s.timeframe), ["1h", "15m", "5m"]);
 });

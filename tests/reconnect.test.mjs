@@ -676,7 +676,7 @@ test("timeframe candles keep their own resolution and market changes clear cache
     await h.request({ target: "offscreen", type: "SET_TRADING_MODE", sessionId: "one", mode: "SCALPING" });
     const changedModeStatus = await h.status();
     assert.equal(changedModeStatus.tradingMode, "SCALPING");
-    assert.match(changedModeStatus.instruction, /5m context and 1m entry/);
+    assert.match(changedModeStatus.instruction, /1h bias, 15m context and 5m entry/);
     await h.request({ target: "offscreen", type: "STOP" });
   } finally { h.restore(); }
 });

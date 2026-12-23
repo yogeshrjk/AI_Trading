@@ -61,6 +61,7 @@ test("SMC Dashboard UI renders Live Overview, SMC Analysis, TP1/TP2/TP3 signal c
     return nodes.get(id);
   };
   const store = new Map([
+    ["smcSettings", JSON.stringify({ strictSmcOnly: true, minRiskReward: 2 })],
     ["signalHistory", JSON.stringify([{
       id: "wait_old_1",
       direction: "WAIT",
@@ -111,6 +112,7 @@ test("SMC Dashboard UI renders Live Overview, SMC Analysis, TP1/TP2/TP3 signal c
   try {
     await import("../sidepanel/panel.js?smc-ui-test");
     await new Promise((r) => setImmediate(r));
+    assert.equal(getEl("smc-strict-select").value, "hybrid", "Legacy default strict mode should migrate to balanced confirmation");
 
     panelListener({
       target: "panel",
@@ -155,6 +157,17 @@ test("SMC Dashboard UI renders Live Overview, SMC Analysis, TP1/TP2/TP3 signal c
           },
           structureCounts: { hh: 2, hl: 2, lh: 1, ll: 1 }
         },
+        strategyRadar: {
+          contextOnly: true,
+          available: true,
+          methods: [{
+            name: "VWAP",
+            status: "CONFIRMED",
+            direction: "BUY",
+            detail: "Closed candle crossed above captured-window VWAP.",
+            contextOnly: true
+          }]
+        },
         signal: {
           id: "smc_ui_1",
           instrument: "XAUUSD",
@@ -189,10 +202,59 @@ test("SMC Dashboard UI renders Live Overview, SMC Analysis, TP1/TP2/TP3 signal c
     assert.match(getEl("smc-bos-choch").textContent, /BULLISH CHoCH/);
     assert.match(getEl("smc-last-sweep").textContent, /SSL/);
     assert.equal(getEl("smc-checklist").children.length, 6);
+    assert.equal(getEl("strategy-radar-count").textContent, "1 active");
+    assert.equal(getEl("strategy-radar-list").children.length, 1);
+    assert.equal(getEl("strategy-radar-list").children[0].children[0].children[0].textContent, "VWAP");
+    assert.equal(getEl("strategy-radar-list").children[0].children[0].children[1].textContent, "CONFIRMED · BUY");
     assert.equal(getEl("sig-tp").textContent, "2658.00");
     assert.match(getEl("sig-tp-multi").textContent, /TP2 2665\.00/);
     assert.match(getEl("sig-tp-multi").textContent, /TP3 2672\.00/);
     assert.equal(getEl("signal-smc-reasons").children.length, 4);
+
+    panelListener({
+      target: "panel",
+      type: "STATUS",
+      status: {
+        phase: "MONITORING",
+        connection: "CONNECTED",
+        instruction: "WAIT — Need 2 of 3 confirmation groups to agree. Current results: Visual AI=WAIT, Local OHLCV=SELL, Deterministic SMC=BUY.",
+        observedInstrument: "XAUUSD",
+        observedExchange: "OANDA",
+        observedTimeframe: "5m",
+        direction: "WAIT",
+        signal: null,
+        thoughtProcess: "Waiting for a bullish rejection candle. Waiting for a bullish rejection candle.",
+        smc: {
+          available: true,
+          marketDirection: "STRONG_BULLISH",
+          setupStage: "CONFIRMATION_PENDING",
+          buyChecklist: {
+            liquiditySweep: true,
+            structureShift: true,
+            displacement: true,
+            validZone: true,
+            zoneRetest: true,
+            entryConfirmation: false
+          },
+          sellChecklist: {
+            liquiditySweep: false,
+            structureShift: false,
+            displacement: false,
+            validZone: false,
+            zoneRetest: false,
+            entryConfirmation: false
+          },
+          buyMissing: ["entryConfirmation"],
+          sellMissing: ["liquiditySweep", "structureShift", "displacement", "validZone", "zoneRetest", "entryConfirmation"],
+          activeDemandZones: [{ type: "DEMAND", lower: 2649.0, upper: 2652.0, status: "TESTED" }]
+        }
+      }
+    });
+    assert.equal(getEl("signal-why-section").hidden, false);
+    assert.match(getEl("signal-why-detail").textContent, /Need 2 of 3 confirmation groups to agree/);
+    assert.equal(getEl("signal-detail-label").textContent, "WHAT I'M WAITING FOR");
+    assert.match(getEl("signal-detail").textContent, /bullish rejection wick, engulfing candle, or strong close at the demand zone/);
+    assert.equal(getEl("thought-content").textContent, "Waiting for a bullish rejection candle.");
 
     // Invalidated signal must not remain displayed as an active BUY opportunity
     panelListener({

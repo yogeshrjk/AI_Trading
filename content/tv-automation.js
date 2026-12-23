@@ -78,6 +78,7 @@
   let hudLayer = null;
   let hudCursor = null;
   let hudKeyBadge = null;
+  let switchingTimeframe = false;
   let cursorPos = { x: 240, y: 160 };
   let keyHudTimer = null;
 
@@ -159,6 +160,10 @@
     const pos = getSafeElementCoords(el, clientCoords);
     cursorPos = pos;
     if (!ensureVisualHud() || !hudCursor) return pos;
+    if (switchingTimeframe) {
+      try { hudCursor.style.opacity = "0"; } catch (_) {}
+      return pos;
+    }
     try {
       hudCursor.style.opacity = "1";
       hudCursor.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
@@ -954,6 +959,18 @@
   };
 
   async function switchTimeframe(step, stepIndex = 0, totalSteps = 1) {
+    const wasSwitchingTimeframe = switchingTimeframe;
+    switchingTimeframe = true;
+    try {
+      if (hudCursor) hudCursor.style.opacity = "0";
+      return await performTimeframeSwitch(step, stepIndex, totalSteps);
+    } finally {
+      switchingTimeframe = wasSwitchingTimeframe;
+      if (hudCursor) hudCursor.style.opacity = "0";
+    }
+  }
+
+  async function performTimeframeSwitch(step, stepIndex = 0, totalSteps = 1) {
     const targetTf = step.timeframe;
     const domBefore = readDomChartSummary();
     const feedTf = normalizeTfLocal(latestFeedState.activeTimeframe);

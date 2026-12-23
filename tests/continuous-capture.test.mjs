@@ -83,6 +83,12 @@ test("whole-tab TradingView frames stream automatically, respect selected timefr
     socket.onopen();
     socket.receive({ setupComplete: {} });
 
+    const repeatedThought = "Waiting for a confirmed bullish rejection at demand.";
+    socket.receive({ serverContent: { modelTurn: { parts: [{ thought: true, text: repeatedThought }] } } });
+    socket.receive({ serverContent: { modelTurn: { parts: [{ thought: true, text: repeatedThought }] } } });
+    const thoughtStatus = (await request({ target: "offscreen", type: "GET_STATUS" })).status;
+    assert.equal(thoughtStatus.thoughtProcess, repeatedThought, "Repeated live reasoning chunks should be shown only once");
+
     await runTick();
     const first = sent.find((m) => m.clientContent);
     assert.equal(first.clientContent.turns[0].parts[1].inlineData.data, "dGVzdA==");

@@ -49,6 +49,9 @@ const ids = [
   "trend",
   "fact-price",
   "ai-message",
+  "signal-detail-label",
+  "signal-why-section",
+  "signal-why-detail",
   "connection",
   "health",
   "freshness",
@@ -101,6 +104,8 @@ const ids = [
   "smc-zone",
   "smc-detail",
   "smc-pill",
+  "strategy-radar-count",
+  "strategy-radar-list",
   "confidence-pill",
   "sig-market",
   "sig-timeframe",
@@ -255,10 +260,11 @@ let analysisOptions = {
   autoReanalysis: true,
   newsContext: true,
   multiTimeframe: true,
-  strictSmc: true
+  strictSmc: false
 };
 let smcSettings = {
-  strictSmcOnly: true,
+  strictSmcOnly: false,
+  signalModeCustomized: false,
   minRiskReward: 2,
   analysisIntervalMs: 30000,
   userCustomizedInterval: false,
@@ -273,6 +279,9 @@ try {
   const savedSmc = JSON.parse(localStorage.getItem("smcSettings") || "null");
   if (savedSmc && typeof savedSmc === "object") {
     smcSettings = { ...smcSettings, ...savedSmc };
+    if (savedSmc.strictSmcOnly === true && savedSmc.signalModeCustomized !== true) {
+      smcSettings.strictSmcOnly = false;
+    }
     if (!savedSmc.userCustomizedInterval && savedSmc.analysisIntervalMs === 2000) {
       smcSettings.analysisIntervalMs = 30000;
     }
@@ -1623,11 +1632,248 @@ function renderNewsSection(monitoring) {
   }
 }
 
+function renderStrategyRadar() {
+  const list = elements["strategy-radar-list"];
+  if (!list || typeof document === "undefined" || typeof document.createElement !== "function") return;
+  while (list.firstChild) list.removeChild(list.firstChild);
+
+  const methods = Array.isArray(state.strategyRadar?.methods) ? state.strategyRadar.methods : [];
+  const activeCount = methods.filter((method) =>
+    ["CONFIRMED", "FORMING", "CONTEXT"].includes(String(method.status || "").toUpperCase())
+  ).length;
+  if (elements["strategy-radar-count"]) {
+    elements["strategy-radar-count"].textContent = methods.length
+      ? `${activeCount} active`
+      : "Waiting";
+  }
+
+  for (const method of methods) {
+    const status = ["CONFIRMED", "FORMING", "CONTEXT", "NOT_DETECTED", "UNAVAILABLE"]
+      .includes(String(method.status || "").toUpperCase())
+      ? String(method.status).toUpperCase()
+      : "UNAVAILABLE";
+    const direction = ["BUY", "SELL"].includes(String(method.direction || "").toUpperCase())
+      ? ` · ${String(method.direction).toUpperCase()}`
+      : "";
+    const row = document.createElement("div");
+    row.className = `strategy-radar-row ${status.toLowerCase()}`;
+    row.setAttribute("role", "listitem");
+
+    const heading = document.createElement("div");
+    heading.className = "strategy-radar-row-heading";
+    const name = document.createElement("span");
+    name.className = "strategy-radar-name";
+    name.textContent = String(method.name || "Strategy");
+    const stateLabel = document.createElement("span");
+    stateLabel.className = "strategy-radar-status";
+    stateLabel.textContent = `${status}${direction}`;
+    heading.appendChild(name);
+    heading.appendChild(stateLabel);
+    row.appendChild(heading);
+
+    const detail = document.createElement("p");
+    detail.className = "strategy-radar-detail";
+    detail.textContent = String(method.detail || "No supporting context available.");
+    row.appendChild(detail);
+    list.appendChild(row);
+  }
+}
+
+let lastRenderSnapshot = null;
+
+function stateChangedSinceLastRender() {
+  const now = Date.now();
+  const snapshot = {
+    phase: state.phase,
+    connection: state.connection,
+    connectionHealth: state.connectionHealth,
+    retryAt: state.retryAt,
+    instruction: state.instruction,
+    observedInstrument: state.observedInstrument,
+    observedExchange: state.observedExchange,
+    observedTimeframe: state.observedTimeframe,
+    verifiedTvTimeframe: state.verifiedTvTimeframe,
+    marketAnalysis: state.marketAnalysis,
+    marketTrend: state.marketTrend,
+    direction: state.direction,
+    thoughtProcess: state.thoughtProcess || "",
+    signal: state.signal ? JSON.stringify(state.signal) : null,
+    lastPrice: state.lastPrice,
+    lastPriceInstrument: state.lastPriceInstrument,
+    lastPriceUpdatedAt: state.lastPriceUpdatedAt,
+    lastFrameAt: state.lastFrameAt,
+    ohlc: state.ohlc ? JSON.stringify(state.ohlc) : null,
+    candles: state.candles ? state.candles.length : 0,
+    candleMeta: state.candleMeta ? JSON.stringify(state.candleMeta) : null,
+    indicatorConfirmation: state.indicatorConfirmation,
+    visibleIndicators: state.visibleIndicators ? state.visibleIndicators.join("|") : "",
+    detectedIndicators: state.detectedIndicators ? state.detectedIndicators.join("|") : "",
+    indicatorLoadState: state.indicatorLoadState,
+    smc: state.smc ? JSON.stringify(state.smc) : null,
+    strategyRadar: state.strategyRadar ? JSON.stringify(state.strategyRadar) : null,
+    orderBlock: state.orderBlock,
+    liquidityState: state.liquidityState,
+    supplyDemandZone: state.supplyDemandZone,
+    marketData: state.marketData ? JSON.stringify(state.marketData) : null,
+    multiTimeframe: state.multiTimeframe ? JSON.stringify(state.multiTimeframe) : null,
+    tradingMode: state.tradingMode,
+    automationStatus: state.automationStatus ? JSON.stringify(state.automationStatus) : null,
+    settingsOpen,
+    working,
+    panelTheme,
+    soundEnabled,
+    targetFps,
+    aiChartControlEnabled,
+    staleThresholdMs: state.staleThresholdMs,
+    contextUpdatedAt: state.contextUpdatedAt,
+  };
+  const changed = lastRenderSnapshot === null || JSON.stringify(snapshot) !== JSON.stringify(lastRenderSnapshot);
+  if (changed) lastRenderSnapshot = snapshot;
+  return changed;
+}
+
+function removeRepeatedThought(value) {
+  const seen = new Set();
+  return String(value || "")
+    .split(/(?<=[.!?])\s+|\r?\n+/)
+    .map((part) => part.trim())
+    .filter((part) => {
+      if (!part) return false;
+      const key = part.toLowerCase().replace(/\s+/g, " ");
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .join(" ");
+}
+
+function describeWaitForSetup(smc, profile) {
+  if (!smc?.available) {
+    return `WAIT — ${smc?.reason || "Waiting for enough chart candles to assess a setup."}`;
+  }
+  if (smc.candidateReason) return `WAIT — ${smc.candidateReason}`;
+
+  const buyChecks = smc.buyChecklist;
+  const sellChecks = smc.sellChecklist;
+  const countMet = (checks) => Object.values(checks || {}).filter(Boolean).length;
+  const buyCount = countMet(buyChecks);
+  const sellCount = countMet(sellChecks);
+  const marketDirection = String(smc.marketDirection || "").toUpperCase();
+  const side = smc.candidateSide === "BUY"
+    ? "BUY"
+    : smc.candidateSide === "SELL"
+      ? "SELL"
+      : marketDirection.includes("BULLISH")
+        ? "BUY"
+        : marketDirection.includes("BEARISH")
+          ? "SELL"
+          : buyCount > sellCount
+            ? "BUY"
+            : sellCount > buyCount
+              ? "SELL"
+              : "";
+
+  if (!side) {
+    return "WAIT — Waiting for a liquidity sweep and confirmed BOS/CHoCH to establish a directional setup.";
+  }
+
+  const key = side === "BUY" ? "buy" : "sell";
+  const checks = side === "BUY" ? buyChecks : sellChecks;
+  if (!checks) return "WAIT — Waiting for the next confirmed SMC structure update.";
+  const missing = Array.isArray(smc[`${key}Missing`])
+    ? smc[`${key}Missing`]
+    : Object.entries(checks).filter(([, met]) => !met).map(([name]) => name);
+  const bullish = side === "BUY";
+  const direction = bullish ? "bullish" : "bearish";
+  const zoneName = bullish ? "demand" : "supply";
+  const waitText = {
+    liquiditySweep: `a ${bullish ? "sell-side" : "buy-side"} liquidity sweep`,
+    structureShift: `a confirmed ${direction} BOS/CHoCH${checks.liquiditySweep ? " after the sweep" : ""}`,
+    displacement: `clear ${direction} displacement`,
+    validZone: `a valid ${zoneName} zone formed by the displacement`,
+    zoneRetest: `price to retest the ${zoneName} zone`,
+    entryConfirmation: `a ${direction} rejection wick, engulfing candle, or strong close at the ${zoneName} zone`
+  };
+  const nextMissing = missing.find((name) => waitText[name]);
+  if (nextMissing === "liquiditySweep") {
+    const levels = bullish ? smc.liquidity?.sslLevels : smc.liquidity?.bslLevels;
+    const level = levels?.[0]?.price;
+    const atLevel = Number.isFinite(level) ? ` near ${formatPrice(level, profile)}` : "";
+    return `WAIT — Next: wait for ${waitText[nextMissing]}${atLevel}.`;
+  }
+  const zones = bullish ? smc.activeDemandZones : smc.activeSupplyZones;
+  const zone = zones?.at(-1);
+  const hasRange = Number.isFinite(zone?.lower) && Number.isFinite(zone?.upper);
+  const range = hasRange
+    ? ` (${formatPrice(zone.lower, profile)}-${formatPrice(zone.upper, profile)})`
+    : "";
+  if (nextMissing === "zoneRetest") return `WAIT — Next: ${waitText[nextMissing]}${range}.`;
+  if (nextMissing === "entryConfirmation") return `WAIT — Next: wait for ${waitText[nextMissing]}${range}.`;
+  if (nextMissing) return `WAIT — Next: wait for ${waitText[nextMissing]}.`;
+  return "WAIT — SMC confirmation is complete; checking timeframe alignment, news risk, and risk/reward before a signal.";
+}
+
+function describeSetupWhy(smc) {
+  const methodWait = String(state.instruction || "");
+  if (methodWait.startsWith("WAIT — Need 2 of 3 confirmation groups")) return methodWait;
+  if (!smc?.available) {
+    return smc?.reason || "Not enough confirmed chart data is available to explain a setup yet.";
+  }
+
+  const buyChecks = smc.buyChecklist;
+  const sellChecks = smc.sellChecklist;
+  const countMet = (checks) => Object.values(checks || {}).filter(Boolean).length;
+  const buyCount = countMet(buyChecks);
+  const sellCount = countMet(sellChecks);
+  const marketDirection = String(smc.marketDirection || "").toUpperCase();
+  const side = smc.candidateSide === "BUY"
+    ? "BUY"
+    : smc.candidateSide === "SELL"
+      ? "SELL"
+      : marketDirection.includes("BULLISH")
+        ? "BUY"
+        : marketDirection.includes("BEARISH")
+          ? "SELL"
+          : buyCount > sellCount
+            ? "BUY"
+            : sellCount > buyCount
+              ? "SELL"
+              : "";
+
+  if (!side) {
+    return "No direction is favored yet; neither bullish nor bearish structure has established a clear SMC edge.";
+  }
+
+  const checks = side === "BUY" ? buyChecks : sellChecks;
+  const confirmed = Object.entries({
+    liquiditySweep: "liquidity sweep",
+    structureShift: "BOS/CHoCH structure shift",
+    displacement: "displacement",
+    validZone: "valid zone",
+    zoneRetest: "zone retest",
+    entryConfirmation: "entry confirmation"
+  })
+    .filter(([name]) => checks?.[name])
+    .map(([, label]) => label);
+  const direction = side === "BUY" ? "bullish" : "bearish";
+
+  if (!confirmed.length) {
+    return `A ${direction} market bias is being watched, but no ${direction} SMC confirmations are recorded yet. This is not a signal.`;
+  }
+
+  const confirmationText = confirmed.length === 1
+    ? confirmed[0]
+    : `${confirmed.slice(0, -1).join(", ")} and ${confirmed.at(-1)}`;
+  return `The ${direction} setup is being watched because ${confirmationText} ${confirmed.length === 1 ? "is" : "are"} confirmed (${confirmed.length} of 6 SMC checks). This is not a signal until the required confirmation and other safeguards pass.`;
+}
+
 function render() {
+  if (!stateChangedSinceLastRender()) return;
   const now = Date.now();
   renderTradingModePicker();
   renderLiveFeedCard();
   renderAnalysisControls();
+  renderStrategyRadar();
 
   const monitoring = state.phase === "MONITORING";
   const choosing = state.phase === "PICKER";
@@ -1884,6 +2130,20 @@ function render() {
     }
   }
   if (elements["signal-detail"]) {
+    const waitingForSetup = monitoring && !sigActive && !sigExitAlert && !reportedSignal;
+    if (elements["signal-why-section"]) {
+      elements["signal-why-section"].hidden = !waitingForSetup;
+    }
+    if (elements["signal-why-detail"] && waitingForSetup) {
+      elements["signal-why-detail"].textContent = describeSetupWhy(state.smc);
+    }
+    if (elements["signal-detail-label"]) {
+      elements["signal-detail-label"].textContent = sigActive
+        ? "WHY THIS SETUP"
+        : monitoring && !sigExitAlert && !reportedSignal
+          ? "WHAT I'M WAITING FOR"
+          : "SETUP STATUS";
+    }
     if (sigActive) {
       elements["signal-detail"].textContent = sig.reasoning || state.lastReason || "Multi-factor technical setup confirmed.";
     } else if (sigExitAlert) {
@@ -1891,9 +2151,7 @@ function render() {
     } else if (reportedSignal && reportedSignal.closedReason) {
       elements["signal-detail"].textContent = `${reportedSignal.status.replaceAll("_", " ")}: ${reportedSignal.closedReason}`;
     } else if (monitoring) {
-      elements["signal-detail"].textContent = state.instruction?.startsWith("WAIT")
-        ? state.instruction
-        : "WAIT — No high-quality setup currently.";
+      elements["signal-detail"].textContent = describeWaitForSetup(state.smc, state.instrumentProfile);
     } else {
       elements["signal-detail"].textContent = "WAIT — No high-quality setup currently. Share a TradingView tab to begin analysis.";
     }
@@ -1958,8 +2216,8 @@ function render() {
       : "Unavailable";
   }
   if (elements["market-htf"]) {
-    const biasTf = tradingMode === "SCALPING" ? "15m" : "1h";
-    const fallbackSetupTf = tradingMode === "SCALPING" ? "5m" : "15m";
+    const biasTf = tradingMode === "SCALPING" ? "1h" : "4h";
+    const fallbackSetupTf = tradingMode === "SCALPING" ? "15m" : "1h";
     const htf = mtf?.analyses?.[biasTf]?.available ? mtf.analyses[biasTf] : (mtf?.analyses?.[fallbackSetupTf] || null);
     const labelTf = mtf?.analyses?.[biasTf]?.available ? biasTf : fallbackSetupTf;
     elements["market-htf"].textContent = htf?.available
@@ -2002,7 +2260,7 @@ function render() {
     elements["mtf-alignment"].className = "section-state " + alignment.toLowerCase();
   }
   const coverage = Array.isArray(mtf?.coverage) ? mtf.coverage : [];
-  const preferredTf = tradingMode === "SCALPING" ? ["15m", "5m", "1m"] : ["1h", "15m", "5m"];
+  const preferredTf = tradingMode === "SCALPING" ? ["1h", "15m", "5m"] : ["4h", "1h", "15m", "5m"];
   const orderedCoverage = [...coverage].sort((a, b) => {
     const ai = preferredTf.indexOf(a.timeframe);
     const bi = preferredTf.indexOf(b.timeframe);
@@ -2195,7 +2453,7 @@ function render() {
   renderRiskManagement();
 
   if (elements["thought-content"]) {
-    elements["thought-content"].textContent = state.thoughtProcess
+    elements["thought-content"].textContent = removeRepeatedThought(state.thoughtProcess)
       || (monitoring ? "Analyzing TradingView chart structure and indicators…" : "Share your TradingView tab to see live AI reasoning.");
   }
 
@@ -2592,8 +2850,8 @@ async function applyTradingMode(nextMode) {
     }
   }
   addDebugLog("info", tradingMode === "SCALPING"
-    ? "Scalping selected: 15m trend, 5m setup (main), and 1m precise entry."
-    : "Intraday selected: 1h trend, 15m setup, and 5m entry confirmation.");
+    ? "Scalping selected: 1h direction, 15m setup, and 5m entry confirmation (main)."
+    : "Intraday selected: 4h context, 1h trend, 15m setup, and 5m entry confirmation.");
   render();
 }
 
@@ -2755,6 +3013,7 @@ if (elements["smc-strict-select"]) {
   elements["smc-strict-select"].value = smcSettings.strictSmcOnly !== false ? "strict" : "hybrid";
   elements["smc-strict-select"].addEventListener("change", (e) => {
     smcSettings.strictSmcOnly = e.target.value !== "hybrid";
+    smcSettings.signalModeCustomized = true;
     analysisOptions.strictSmc = smcSettings.strictSmcOnly;
     void syncSmcConfigToWorker();
   });
@@ -3048,7 +3307,22 @@ async function refreshStatus() {
 renderHistoryList();
 renderRiskManagement();
 addDebugLog("info", "TradingView Chart Companion initialized. Ready to share tab.");
-setInterval(render, 500);
 setInterval(() => { void refreshStatus(); }, 30_000);
+function cleanupVisualHUD() {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
+  // Hide any visual AI/HUD elements that may be on screen
+  const hudElements = document.querySelectorAll(
+    '[id^="tv-ai-"], [class*="tv-ai-"], [class*="ai-cursor"], [class*="ai-highlight"]'
+  );
+  hudElements.forEach((el) => {
+    try { el.remove(); } catch (_) {}
+  });
+  // Remove any remaining ripple elements
+  const ripples = document.querySelectorAll('.tv-ai-click-ripple');
+  ripples.forEach((el) => {
+    try { el.remove(); } catch (_) {}
+  });
+}
 void initializeKey();
 void refreshStatus();
+cleanupVisualHUD();

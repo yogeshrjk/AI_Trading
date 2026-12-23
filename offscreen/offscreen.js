@@ -23,9 +23,14 @@ import { DEFAULT_STALE_THRESHOLD_MS } from "../shared/quote-decoder.mjs";
 import { CandleSeriesStore, MAX_CANDLES_PER_SERIES, computeCandleIndicators } from "../shared/candles.mjs";
 import { MultiTimeframeManager, ANALYSIS_TIMEFRAMES, DEFAULT_SMC_TIMEFRAMES, SMC_TIMEFRAME_ROLES } from "../shared/multi-timeframe.mjs";
 import { analyzeTimeframe, formatLocalIndicatorSummary, isNoChartIndicatorText } from "../shared/technical-analysis.mjs";
+import {
+  analyzeStrategyRadar,
+  getClosedCandles,
+  getConfirmedStrategyVote
+} from "../shared/strategy-radar.mjs";
 import { buildIndicatorVerificationReport } from "../shared/indicator-verification.mjs";
 import { generateSignal, generateSmcSignal, evaluateSmcSignalLifecycle, TERMINAL_SIGNAL_STATUSES } from "../shared/signal-engine.mjs";
-import { analyzeSmcCandles, DEFAULT_SMC_CONFIG, reconcileHybridSmcAnalysis } from "../shared/smc-engine.mjs";
+import { analyzeSmcCandles, DEFAULT_SMC_CONFIG, SMC_MIN_BARS, reconcileHybridSmcAnalysis } from "../shared/smc-engine.mjs";
 import {
   validateAutomationSequence,
   summarizeCandlesForAi,
@@ -61,7 +66,7 @@ const SYSTEM_PROMPT = [
   "2. Detect asset_class: FOREX, INDIAN_STOCK, STOCK, CRYPTO, COMMODITY, INDEX, FUTURES, or UNKNOWN.",
   "3. RESPECT SELECTED TIMEFRAME: Read observed_timeframe directly from TradingView's active toolbar timeframe button or chart legend (e.g. '1m', '5m', '15m', '30m', '1h', '4h', '1D', '1W', '1MO'). NEVER default to or guess '1m' — if the timeframe cannot be read unambiguously, return 'UNKNOWN'.",
   "3b. TIMEFRAME SWITCH CONTROL & LOCAL INDICATORS: The first step on a chart is visual inspection of the current screenshot and indicator legend; do not change the chart before that inspection. Never add, remove, or modify TradingView chart indicators on screen — use whatever studies are already visible plus locally calculated OHLCV indicators (EMA, RSI, MACD, ATR, Bollinger Bands, VWAP, SMC). A locally calculated indicator is never a chart-applied indicator. When Auto Switch TF is enabled, the extension automatically captures the mode's required timeframes at start and leaves the mode's primary timeframe (5m) visible; after that, keep the primary timeframe visible and do not switch to any other timeframe. When Auto Switch TF is disabled (passive Option 2 mode), analyze the active chart immediately along with any multi-pane or previously visited timeframes already present in telemetry without changing the chart. Report missing timeframe candles honestly. NEVER click broker Buy/Sell order buttons or place real trades.",
-  "3c. TRADING-STYLE WORKFLOWS: Intraday (default) uses 1h for overall trend/bias, 15m for setup/structure/S&R, and 5m for entry confirmation -> BUY/SELL (keeping 5m as the main visible timeframe). Scalping uses 15m for trend/bias, 5m for setup (main visible timeframe), and 1m for precise entry. Higher timeframe gives direction, lower timeframe gives entry trigger. The mode's primary 5m chart stays locked after the initial capture; analyze the captured higher/lower timeframes from telemetry instead of switching the chart.",
+  "3c. TRADING-STYLE WORKFLOWS: Intraday (default) uses 4h for overall market context, 1h for trend confirmation, 15m for setup identification, and 5m for entry confirmation -> BUY/SELL (keeping 5m as the main visible timeframe). Scalping uses 1h for overall direction, 15m for setup identification, and 5m for entry confirmation (with optional 1m for entry precision). Higher timeframe gives direction, lower timeframe gives entry trigger. The mode's primary 5m chart stays locked after the initial capture; analyze the captured higher/lower timeframes from telemetry instead of switching the chart.",
   "3d. ACTION VERIFICATION MODE: The extension pauses after each indicator addition or timeframe change and sends you a fresh screenshot with an action_id. You MUST inspect that screenshot and call report_action_verification exactly once. Set visible=true only when the expected result is actually visible. Never rely on assumptions, prior screenshots, or DOM claims. If an indicator is not visible, describe the real on-screen problem and choose a recovery. During this mode, report_action_verification is the only function to call; this overrides the normal submit_observation requirement. Do not call submit_observation or any tv_* function while an action_id is awaiting verification.",
   "4. CURRENT PRICE: Read exact current market price from TradingView's highlighted colored price tag on the right-hand vertical price axis (or legend Close 'C' value). Output it in current_price. If unreadable, output 0. NEVER fabricate a price.",
   "5. PRICE-ACTION-FIRST CHART ANALYSIS:",
@@ -72,12 +77,15 @@ const SYSTEM_PROMPT = [
   "   - Candlestick patterns: Hammer, Shooting Star, Bullish/Bearish Engulfing, Morning/Evening Star, Pin Bar, Harami, Doji rejection, Marubozu, etc.",
   "   - Recent price action & market structure: Higher Highs / Higher Lows (BULLISH), Lower Highs / Lower Lows (BEARISH), Break of Structure (BOS), Change of Character (CHoCH), Market Structure Shift (MSS), or sideways range (SIDEWAYS). Classify 5-state market_direction_5 (STRONG_BULLISH, WEAK_BULLISH, STRONG_BEARISH, WEAK_BEARISH, SIDEWAYS) from multi-swing structure, never from a single candle.",
   "   - Support & Resistance, Breakouts & Breakdowns, Order Blocks, Supply & Demand (Fresh, Tested, Mitigated, Invalidated), Liquidity Pools (BSL, SSL, EQH, EQL, PDH, PDL, Session High/Low), and Liquidity Sweeps (confirmed sweep + close back inside vs ordinary breakout). A wick beyond a level alone is never a signal.",
+  "   - STRATEGY ALTERNATIVES: Check all closed-candle strategy-radar methods in parallel on each frame. If one method is still forming or lacks confirmation, assess other methods for their own confirmed triggers instead of waiting only on that method. Radar context is never a signal by itself; a confirmed radar setup can substitute for the SMC vote only when strict SMC-only mode is disabled, and only one strategy-group vote is counted regardless of how many radar methods agree.",
   "   - SMART MONEY CONCEPTS (SMC) DISCIPLINE: Distinguish confirmed conditions from assumptions. Never invent prices or claim data not visible or provided in telemetry. Avoid forcing signals in sideways or incomplete setups. Cross-check visual candles with the deterministic SMC telemetry provided; if visual and numeric data disagree, set discrepancy_detected=true and action='WAIT'.",
   "   - Inspect TradingView's visible economic-calendar and earnings event markers. Report the event label, affected currency/company/region, visible scheduled time and whether it is upcoming only when readable; use visible_event_context and visible_event_risk. Do not infer event names, impact, or times from an icon alone. If a marker is present but unreadable, say so and wait for the web event check before any directional signal.",
   "   - Visible Technical Indicators: Scan the chart and indicator sub-panes/legend for ANY visible indicators (Moving Averages EMA/SMA/VWAP, RSI, MACD, Volume, Bollinger Bands, ATR, Stochastic, Supertrend). Read exact visible settings and values into indicators_observed; do NOT invent readings for indicators not visible on screen.",
   "   - Set indicator_confirmation to CONFIRMED_BUY, CONFIRMED_SELL, NEUTRAL, DIVERGENT, or NONE (if no indicators visible).",
   "   - Volatility & Volume: Assess whether volume confirms breakouts/reversals (volume_confirmation) and whether price volatility is clean (NORMAL, HIGH, LOW, SPIKE).",
   "SIGNAL GENERATION RULES (MULTI-FACTOR & DECISIVE WHEN ALIGNED):",
+  "- Evaluate three vote groups: Visual AI, Local OHLCV technical analysis, and Strategy/SMC. The Strategy/SMC group votes from an eligible deterministic SMC setup, or (when strict SMC-only mode is disabled) from one or more directionally consistent CONFIRMED closed-candle radar methods. Conflicting confirmed radar directions count as no Strategy/SMC vote. Count no more than one vote for the Strategy/SMC group, even when several radar methods confirm. A final directional signal still requires at least two of the three vote groups to agree; WAIT is not a directional vote.",
+  "- Re-evaluate the strategy alternatives on every fresh observation. Do not wait for a fixed number of candles for one strategy when another method already has a distinct, completed trigger; retain the same 2-of-3 gate and all timeframe, chart-grounded plan, news, and risk/reward safeguards.",
   "- Carefully evaluate pattern completion and confirmation, higher-TF + working-TF structure, candlestick price action, Supply/Demand zones, S/R levels, visible volume, and market news. Web-search quotes are context only; the verified TradingView feed/image is the sole source for trade entry, stop and target prices.",
   "- Read chart event markers and check sourced current/upcoming market events before signaling. If a verified high-impact event is underway or scheduled within 60 minutes, return WAIT until it passes and price action settles. Never issue a signal before the exact instrument's event/news check has completed.",
   "- Prefer WAIT over a weak signal. Only return BUY or SELL when structure, momentum, volume, entry quality, target room, and higher-timeframe context agree; a single indicator is never enough.",
@@ -253,7 +261,7 @@ const TV_SCROLL_CHART = {
 
 const TV_EXPLORE_TIMEFRAMES = {
   name: "tv_explore_timeframes",
-  description: "After first inspecting the current chart image and indicator legend, capture only missing mode timeframes and keep 5m as the main entry timeframe. Intraday uses 1h trend -> 15m setup -> 5m entry. Scalping uses 15m bias -> 5m setup -> 1m precise entry (returning to 5m). Avoid unnecessary switches when candles are already cached.",
+  description: "After first inspecting the current chart image and indicator legend, capture only missing mode timeframes and keep 5m as the main entry timeframe. Intraday uses 4h context -> 1h trend -> 15m setup -> 5m entry. Scalping uses 1h direction -> 15m setup -> 5m entry (returning to 5m; optional 1m for precision). Avoid unnecessary switches when candles are already cached.",
   behavior: "NON_BLOCKING",
   parameters: {
     type: "OBJECT",
@@ -600,7 +608,7 @@ function computeActiveSmc(s) {
   const cfg = s.smcConfig || DEFAULT_SMC_CONFIG;
   const snapshot = s.mtfManager?.snapshot?.() || null;
   const htfBias = snapshot?.combination?.higherTimeframeBias5 || snapshot?.combination?.higherTimeframeDirection || "NEUTRAL";
-  const ltfName = s.tradingMode === "SCALPING" ? "1m" : "5m";
+  const ltfName = s.tradingMode === "SCALPING" ? "5m" : "15m";
   const ltfSmc = snapshot?.analyses?.[ltfName]?.smc || null;
   const excludeForming = cfg.useClosedCandles !== false && !cfg.provisionalLiveCandle && s.lastCandlePhase === "FORMING";
 
@@ -627,6 +635,148 @@ function computeActiveSmc(s) {
     s.smcCache.set(cacheKey, result);
   }
   return result;
+}
+
+function getActiveStrategyRadar(s) {
+  if (!s?.candleStore || !s.observedInstrument || s.observedInstrument === "UNKNOWN" ||
+      !s.observedTimeframe || s.observedTimeframe === "UNKNOWN") {
+    return analyzeStrategyRadar([]);
+  }
+  const candles = s.candleStore.getCandles(s.observedInstrument, s.observedTimeframe, s.observedExchange);
+  const closedCandles = getClosedCandles(candles, s.lastCandlePhase);
+  const candleSignature = closedCandles
+    .map((candle) => [candle.timestamp, candle.open, candle.high, candle.low, candle.close, candle.volume].join(":"))
+    .join("|");
+  const cacheKey = [
+    fullInstrument(s.observedInstrument, s.observedExchange),
+    s.observedTimeframe,
+    candleSignature,
+    JSON.stringify(s.smcConfig || DEFAULT_SMC_CONFIG)
+  ].join("::");
+  if (s.strategyRadarCache?.key === cacheKey) return s.strategyRadarCache.value;
+
+  const radarSmc = closedCandles.length >= SMC_MIN_BARS
+    ? analyzeSmcCandles(closedCandles, {
+        ...(s.smcConfig || DEFAULT_SMC_CONFIG),
+        symbol: s.observedInstrument,
+        exchange: s.observedExchange,
+        timeframe: s.observedTimeframe,
+        excludeFormingCandle: false,
+        higherTimeframeBias: "NEUTRAL",
+        ltfAnalysis: null
+      })
+    : null;
+  const value = analyzeStrategyRadar(closedCandles, { smc: radarSmc });
+  s.strategyRadarCache = { key: cacheKey, value };
+  return value;
+}
+
+function collectSignalMethodEvidence(s, candidate, { instrument, exchange, timeframe }) {
+  const votes = [];
+  let smc = null;
+  let localTechnical = null;
+  let strategyRadar = null;
+  let strategyVote = { direction: "NONE", methods: [], conflicting: false };
+  const observedExchange = String(s?.observedExchange || "").trim().toUpperCase();
+  const candidateExchange = String(exchange || "").trim().toUpperCase();
+  const sameChart = Boolean(
+    s?.observedInstrument &&
+    matchInstrument(s.observedInstrument, instrument) &&
+    normalizeTimeframe(String(s.observedTimeframe || ""), { tradingViewContext: true }) ===
+      normalizeTimeframe(String(timeframe || ""), { tradingViewContext: true }) &&
+    (!observedExchange || !candidateExchange || observedExchange === candidateExchange)
+  );
+
+  if (sameChart) {
+    const candles = s.candleStore?.getCandles(
+      s.observedInstrument,
+      s.observedTimeframe,
+      s.observedExchange
+    ) || [];
+    if (candles.length >= 15) {
+      localTechnical = analyzeTimeframe(candles, {
+        timeframe: s.observedTimeframe,
+        symbol: s.observedInstrument,
+        exchange: s.observedExchange
+      });
+    }
+    if (localTechnical?.available) {
+      const direction = localTechnical.bias === "CONFIRMED_BUY"
+        ? "BUY"
+        : localTechnical.bias === "CONFIRMED_SELL"
+          ? "SELL"
+          : "";
+      if (direction) votes.push({ method: "Local OHLCV technical analysis", direction });
+    }
+
+    smc = computeActiveSmc(s);
+    const smcDirection = smc?.signalCandidate?.eligible ? smc.signalCandidate.direction : "";
+    if (["BUY", "SELL"].includes(smcDirection)) {
+      votes.push({ method: "Deterministic SMC", direction: smcDirection });
+    } else if (s.smcConfig?.strictSmcOnly !== true) {
+      strategyRadar = getActiveStrategyRadar(s);
+      strategyVote = getConfirmedStrategyVote(strategyRadar);
+      if (["BUY", "SELL"].includes(strategyVote.direction)) {
+        const names = strategyVote.methods.map((method) => method.name);
+        const displayedNames = names.slice(0, 3).join(", ");
+        const extraCount = names.length - 3;
+        const label = extraCount > 0 ? `${displayedNames} +${extraCount} more` : displayedNames;
+        votes.push({
+          method: `Strategy Radar: ${label}`,
+          direction: strategyVote.direction
+        });
+      }
+    }
+  }
+
+  const visualDirection = String(candidate?.direction || "").toUpperCase();
+  const visualTrend = String(candidate?.market_trend || "").toUpperCase();
+  const visualTrendConflicts = (visualDirection === "BUY" && visualTrend.includes("BEARISH")) ||
+    (visualDirection === "SELL" && visualTrend.includes("BULLISH"));
+  const visualConflict = candidate?.discrepancy_detected === true || visualTrendConflicts;
+  const visualAiConfirmed = candidate?.methodConsensus?.visualAiConfirmed !== false;
+  if (
+    visualAiConfirmed &&
+    candidate?.action === "SIGNAL" &&
+    ["BUY", "SELL"].includes(visualDirection) &&
+    !visualConflict
+  ) {
+    votes.push({ method: "Visual AI", direction: visualDirection });
+  }
+
+  const methodStatus = {
+    "Visual AI": visualAiConfirmed
+      ? candidate?.action === "SIGNAL" && ["BUY", "SELL"].includes(visualDirection)
+        ? visualDirection
+        : candidate?.action === "WAIT" ? "WAIT" : "no directional vote"
+      : "not counted",
+    "Local OHLCV": sameChart
+      ? localTechnical?.available
+        ? String(localTechnical.bias || "").replace("CONFIRMED_", "") || "neutral"
+        : "neutral"
+      : "unavailable",
+    "Deterministic SMC": sameChart
+      ? smc?.signalCandidate?.eligible
+        ? smc.signalCandidate.direction
+        : strategyVote.direction !== "NONE"
+          ? `radar ${strategyVote.direction} (${strategyVote.methods.map((method) => method.name).join(", ")})`
+          : strategyVote.conflicting
+            ? "conflicting confirmed radar methods"
+            : s.smcConfig?.strictSmcOnly === true
+              ? "no eligible setup (strict SMC-only)"
+              : "no eligible setup"
+      : "unavailable"
+  };
+
+  return { votes, smc, localTechnical, strategyRadar, strategyVote, methodStatus, visualConflict };
+}
+
+function describeMethodConsensus(evidence, direction = "") {
+  const currentResults = Object.entries(evidence.methodStatus)
+    .map(([method, result]) => `${method}=${result}`)
+    .join(", ");
+  const target = direction ? ` on ${direction}` : "";
+  return `WAIT — Need 2 of 3 confirmation groups to agree${target}. Current results: ${currentResults}.`;
 }
 
 function buildSmcUiSnapshot(s, smc) {
@@ -675,6 +825,10 @@ function buildSmcUiSnapshot(s, smc) {
     activeSupplyZones: (smc.zones?.activeSupplyZones || []).slice(-3),
     buyChecklist: smc.buyEvaluation?.checks || null,
     sellChecklist: smc.sellEvaluation?.checks || null,
+    buyMissing: smc.buyEvaluation?.missing || [],
+    sellMissing: smc.sellEvaluation?.missing || [],
+    candidateSide: smc.signalCandidate?.proposedSide || smc.signalCandidate?.direction || "",
+    candidateReason: smc.signalCandidate?.eligible === false ? (smc.signalCandidate.reason || "") : "",
     timestamp: smc.timestamp || null
   };
 }
@@ -760,6 +914,7 @@ function statusOf(s) {
       webMarketQuote: null,
       newsUpdatedAt: null,
       candles: [],
+      strategyRadar: analyzeStrategyRadar([]),
       candleMeta: {
         symbol: "UNKNOWN",
         exchange: "",
@@ -830,6 +985,7 @@ function statusOf(s) {
   })();
   const activeSmcRaw = computeActiveSmc(s);
   const smc = buildSmcUiSnapshot(s, activeSmcRaw);
+  const strategyRadar = getActiveStrategyRadar(s);
 
   const isOpenSignal = Boolean(activeSignal && !TERMINAL_SIGNAL_STATUSES.has(String(activeSignal.status || "").toUpperCase()));
   const direction = isOpenSignal ? activeSignal.direction : "WAIT";
@@ -901,6 +1057,7 @@ function statusOf(s) {
       supporting: Array.isArray(activeTechnical.evidence?.supporting) ? activeTechnical.evidence.supporting : [],
       contradicting: Array.isArray(activeTechnical.evidence?.contradicting) ? activeTechnical.evidence.contradicting : []
     } : null,
+    strategyRadar,
     breakoutState: s.breakoutState || "NONE",
     volatilityState: s.volatilityState || "NORMAL",
     orderBlock: activeSignal?.orderBlock ?? (s.orderBlock || "NONE"),
@@ -1357,6 +1514,16 @@ function connectGemini(s) {
   }, SETUP_TIMEOUT_MS);
 }
 
+function appendLiveThought(current, incoming, separator) {
+  const previous = String(current || "").trim();
+  const next = String(incoming || "").trim();
+  if (!next) return previous;
+  if (!previous) return next;
+  if (previous.includes(next)) return previous;
+  if (next.startsWith(previous)) return next;
+  return `${previous}${separator}${next}`;
+}
+
 function handleGemini(s, event) {
   if (!event || typeof event !== "object") return;
   if (event.setupComplete) {
@@ -1384,9 +1551,9 @@ function handleGemini(s, event) {
   if (Array.isArray(event.serverContent?.modelTurn?.parts)) {
     for (const part of event.serverContent.modelTurn.parts) {
       if (part.thought && typeof part.text === "string") {
-        s.liveThought = (s.liveThought ? s.liveThought + "\n" : "") + part.text;
+        s.liveThought = appendLiveThought(s.liveThought, part.text, "\n");
       } else if (typeof part.text === "string" && !part.text.startsWith("analysis_id") && !part.text.startsWith("{")) {
-        s.liveThought = (s.liveThought ? s.liveThought + " " : "") + part.text;
+        s.liveThought = appendLiveThought(s.liveThought, part.text, " ");
       } else if (typeof part.text === "string" && s.pending && !s.pending.candidate) {
         const jsonMatch = part.text.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
@@ -1640,6 +1807,19 @@ function summarizeMtfTelemetry(s) {
     );
   }
   return lines.join("\n");
+}
+
+function summarizeStrategyRadar(s) {
+  const radar = getActiveStrategyRadar(s);
+  const activeMethods = (radar.methods || []).filter((method) =>
+    ["CONFIRMED", "FORMING", "CONTEXT"].includes(method.status)
+  );
+  const detections = activeMethods.length
+    ? activeMethods.map((method) =>
+        `${method.name}=${method.status}${method.direction !== "NONE" ? `:${method.direction}` : ""} (${method.detail})`
+      ).join("; ")
+    : "no confirmed/forming/context detections";
+  return `CLOSED-CANDLE STRATEGY RADAR (${radar.closedBarCount || 0} bars, CONTEXT ONLY): ${detections}. Treat all radar hits as one Strategy/SMC vote group at most; do not count multiple patterns as independent votes.`;
 }
 
 function ingestVerifiedAutomationState(s, steps, execResult) {
@@ -2716,6 +2896,8 @@ function finalizeSignalCandidate(s, candidate, capturedAt = Date.now()) {
   };
 
   const signalDirection = String(candidate.direction || "").toUpperCase();
+  let methodAgreement = [];
+  let smc = null;
   if (["BUY", "SELL"].includes(signalDirection)) {
     if (s.newsContextEnabled !== false && !hasCompletedNewsResearch(s, inst)) {
       if (!s.pendingSignalCandidate) {
@@ -2729,10 +2911,36 @@ function finalizeSignalCandidate(s, candidate, capturedAt = Date.now()) {
       s.instruction = "WAIT — The current market event/news check is unavailable, so no directional signal will be issued.";
       return;
     }
+    const methodEvidence = collectSignalMethodEvidence(s, candidate, {
+      instrument: inst,
+      exchange: ex,
+      timeframe: tf
+    });
+    if (candidate.action === "SIGNAL" && methodEvidence.visualConflict) {
+      s.instruction = "WAIT — The visual analysis contains a directional discrepancy; no signal will be issued until it is resolved.";
+      return;
+    }
+    methodAgreement = methodEvidence.votes
+      .filter((vote) => vote.direction === signalDirection)
+      .map((vote) => vote.method);
+    if (methodAgreement.length < 2) {
+      s.instruction = describeMethodConsensus(methodEvidence, signalDirection);
+      return;
+    }
+    smc = methodEvidence.smc;
+    normalizedCandidate.methodConsensus = {
+      visualAiConfirmed: methodAgreement.includes("Visual AI"),
+      methods: methodAgreement
+    };
+
     const { bias: biasTf, context: contextTf, entry: entryTf, primary } = getTradingModeTimeframes(s.tradingMode);
     const modeName = s.tradingMode === "SCALPING" ? "Scalping" : "Intraday";
+    const strictSmcOnly = s.smcConfig?.strictSmcOnly === true;
     if (s.multiTimeframeEnabled === false) {
-      s.instruction = `WAIT — Multi-timeframe analysis is disabled; ${modeName.toLowerCase()} requires ${biasTf} bias, ${contextTf} setup, and ${entryTf} entry confirmation.`;
+      const requiredTimeframes = strictSmcOnly
+        ? `${biasTf} bias, ${contextTf} setup, and ${entryTf} entry`
+        : `${biasTf} bias and ${entryTf} entry`;
+      s.instruction = `WAIT — Multi-timeframe analysis is disabled; ${modeName.toLowerCase()} requires ${requiredTimeframes} confirmation.`;
       return;
     }
     const snapshot = s.mtfManager?.snapshot?.();
@@ -2758,14 +2966,13 @@ function finalizeSignalCandidate(s, candidate, capturedAt = Date.now()) {
         s.instruction = `WAIT — Cached ${biasTf} trend conflicts with the ${signalDirection} setup.`;
         return;
       }
-      if (contextAnalysis?.available && biasDirection(contextAnalysis) && biasDirection(contextAnalysis) !== signalDirection &&
+      if (strictSmcOnly && contextAnalysis?.available && biasDirection(contextAnalysis) && biasDirection(contextAnalysis) !== signalDirection &&
           s.smcConfig?.allowCountertrend !== true) {
         s.instruction = `WAIT — Cached ${contextTf} structure conflicts with the ${signalDirection} setup.`;
         return;
       }
-      if (entryAnalysis?.available && contextAnalysis?.available &&
-          (biasDirection(contextAnalysis) !== signalDirection || biasDirection(entryAnalysis) !== signalDirection)) {
-        s.instruction = `WAIT — Cached ${contextTf} context and ${entryTf} entry direction do not both confirm the proposed signal.`;
+      if (entryAnalysis?.available && biasDirection(entryAnalysis) !== signalDirection) {
+        s.instruction = `WAIT — Cached ${entryTf} entry direction does not confirm the proposed ${signalDirection} setup.`;
         return;
       }
       if (!activeTfAnalysis?.available && (!contextAnalysis?.available && !entryAnalysis?.available) &&
@@ -2774,30 +2981,40 @@ function finalizeSignalCandidate(s, candidate, capturedAt = Date.now()) {
         return;
       }
     } else {
-      if (!biasAnalysis?.available || !contextAnalysis?.available || !entryAnalysis?.available) {
-        s.instruction = `WAIT — ${modeName} needs analyzed ${biasTf} bias, ${contextTf} setup, and ${entryTf} entry candles; missing timeframe data.`;
+      if (!biasAnalysis?.available || !entryAnalysis?.available || (strictSmcOnly && !contextAnalysis?.available)) {
+        const requiredTimeframes = strictSmcOnly
+          ? `${biasTf} bias, ${contextTf} setup, and ${entryTf} entry`
+          : `${biasTf} bias and ${entryTf} entry`;
+        s.instruction = `WAIT — ${modeName} needs analyzed ${requiredTimeframes} candles; missing timeframe data.`;
         return;
       }
       if (tf !== primary && tf !== entryTf) {
         s.instruction = `WAIT — ${modeName} signals are finalized on ${primary} after ${biasTf}/${contextTf}/${entryTf} alignment.`;
         return;
       }
-      if ((biasDirection(biasAnalysis) && biasDirection(biasAnalysis) !== signalDirection && s.smcConfig?.allowCountertrend !== true) ||
-          biasDirection(contextAnalysis) !== signalDirection || biasDirection(entryAnalysis) !== signalDirection) {
-        s.instruction = `WAIT — ${biasTf} trend, ${contextTf} setup, and ${entryTf} entry trigger do not align with ${signalDirection}.`;
+      const biasConflicts = biasDirection(biasAnalysis) &&
+        biasDirection(biasAnalysis) !== signalDirection &&
+        s.smcConfig?.allowCountertrend !== true;
+      const contextConflicts = strictSmcOnly &&
+        biasDirection(contextAnalysis) !== signalDirection;
+      if (biasConflicts || contextConflicts || biasDirection(entryAnalysis) !== signalDirection) {
+        s.instruction = strictSmcOnly
+          ? `WAIT — ${biasTf} trend, ${contextTf} setup, and ${entryTf} entry trigger do not align with ${signalDirection}.`
+          : `WAIT — ${biasTf} bias (unless neutral) and ${entryTf} entry trigger do not confirm ${signalDirection}.`;
         return;
       }
     }
   }
 
   // Hybrid SMC Engine (deterministic math + visual AI cross-check)
-  const smc = computeActiveSmc(s);
   const mtfSnap = s.mtfManager?.snapshot?.() || null;
   if (smc?.available && (smc.signalCandidate?.eligible || s.smcConfig?.strictSmcOnly === true)) {
     const smcSignal = generateSmcSignal({
       smc,
       multiTimeframe: mtfSnap,
-      aiObservation: normalizedCandidate,
+      aiObservation: normalizedCandidate.methodConsensus?.visualAiConfirmed === false
+        ? null
+        : normalizedCandidate,
       instrument: inst,
       exchange: ex,
       timeframe: tf,
@@ -2816,6 +3033,8 @@ function finalizeSignalCandidate(s, candidate, capturedAt = Date.now()) {
       s.marketAnalysis = smc.marketDirection.includes("BULLISH") ? "BULLISH" : smc.marketDirection.includes("BEARISH") ? "BEARISH" : "NEUTRAL";
       s.signal = {
         ...smcSignal,
+        methodAgreement,
+        reasoning: `Confirmation groups agree: ${methodAgreement.join(" + ")}. ${smcSignal.reasoning || ""}`.trim(),
         assetClass: getProfileOf(s).assetClass,
         pattern: candidate.pattern_name !== "NONE" ? candidate.pattern_name : "",
         indicatorsObserved: candidate.indicators_observed || "",
@@ -2837,6 +3056,11 @@ function finalizeSignalCandidate(s, candidate, capturedAt = Date.now()) {
         exitReason: ""
       };
       s.instruction = `Signal: ${s.signal.direction} on ${inst} (${tf}) • Entry ${s.signal.entryPrice} • SL ${s.signal.stopLoss} • TP1 ${s.signal.takeProfit1} • R:R ${s.signal.riskRewardText}`;
+      return;
+    }
+
+    if (normalizedCandidate.methodConsensus?.visualAiConfirmed === false) {
+      s.instruction = `WAIT — ${smcSignal.reason || "The deterministic SMC plan did not pass validation."}`;
       return;
     }
 
@@ -2889,7 +3113,8 @@ function finalizeSignalCandidate(s, candidate, capturedAt = Date.now()) {
     riskRewardText: plan.riskRewardText,
     suggestedRiskPercent: plan.suggestedRiskPercent,
     confidencePercent: confluence.score,
-    reasoning: candidate.note || reasons,
+    reasoning: `Confirmation groups agree: ${methodAgreement.join(" + ")}. ${candidate.note || reasons}`,
+    methodAgreement,
     invalidationCondition: candidate.invalidation_condition || "Setup invalid if price breaches the structural Stop Loss.",
     confirmingFactors: confluence.confirmingFactors,
     pattern: candidate.pattern_name !== "NONE" ? candidate.pattern_name : "",
@@ -3247,26 +3472,101 @@ function applyObservation(s, pending) {
       }
     } else if (candidate.action === "SIGNAL" && ["BUY", "SELL"].includes(candidate.direction)) {
       finalizeSignalCandidate(s, candidate, pending.capturedAt);
-    } else if (s.smcConfig?.strictSmcOnly === true && candidate.action === "WAIT") {
-      // Allow deterministic SMC engine to trigger if all 6 rules + closed-candle confirmation align and AI didn't flag discrepancy
-      const activeSmc = computeActiveSmc(s);
-      if (activeSmc?.available && activeSmc.signalCandidate?.eligible && candidate.discrepancy_detected !== true) {
+    } else if (candidate.action === "WAIT") {
+      const methodEvidence = collectSignalMethodEvidence(s, candidate, {
+        instrument: nextInstrument,
+        exchange: s.observedExchange,
+        timeframe: s.observedTimeframe
+      });
+      const activeSmc = methodEvidence.smc;
+      const smcCandidate = activeSmc?.signalCandidate;
+      const smcDirection = smcCandidate?.eligible ? smcCandidate.direction : "";
+      const localAnalysis = methodEvidence.localTechnical;
+      const localDirection = localAnalysis?.available
+        ? localAnalysis.bias === "CONFIRMED_BUY"
+          ? "BUY"
+          : localAnalysis.bias === "CONFIRMED_SELL"
+            ? "SELL"
+            : ""
+        : "";
+      const strategyDirection = methodEvidence.strategyVote?.direction || "NONE";
+      const aiDirection = String(candidate.direction || "").toUpperCase();
+      const aiTrend = String(candidate.market_trend || "").toUpperCase();
+      const setupDirection = smcDirection || strategyDirection;
+      const visualConflict = methodEvidence.visualConflict ||
+        (["BUY", "SELL"].includes(aiDirection) && setupDirection !== "NONE" && aiDirection !== setupDirection) ||
+        (setupDirection === "BUY" && aiTrend.includes("BEARISH")) ||
+        (setupDirection === "SELL" && aiTrend.includes("BULLISH"));
+      if (
+        activeSmc?.available &&
+        smcCandidate?.eligible &&
+        localDirection === smcDirection &&
+        !visualConflict
+      ) {
         finalizeSignalCandidate(s, {
           ...candidate,
-          direction: activeSmc.signalCandidate.direction,
-          action: "SIGNAL",
-          entry_price: activeSmc.signalCandidate.entryPrice,
-          stop_loss: activeSmc.signalCandidate.stopLoss,
-          take_profit: activeSmc.signalCandidate.takeProfit1
+          direction: smcDirection,
+          methodConsensus: { visualAiConfirmed: false },
+          entry_price: smcCandidate.entryPrice,
+          stop_loss: smcCandidate.stopLoss,
+          take_profit: smcCandidate.takeProfit1
         }, pending.capturedAt);
       } else {
-        if (s.signal && (!sameAssetMatch(s.signal, nextInstrument, s.observedTimeframe))) {
-          clearSignal(s);
+        const strategyVoteCanSubstitute = s.smcConfig?.strictSmcOnly !== true &&
+          ["BUY", "SELL"].includes(strategyDirection) &&
+          localDirection === strategyDirection &&
+          !visualConflict;
+        let alternateCandidateFinalized = false;
+        let alternatePlanWaitReason = "";
+        if (strategyVoteCanSubstitute) {
+          const mtfSnapshot = s.mtfManager?.snapshot?.() || null;
+          const technical = mtfSnapshot?.analyses?.[s.observedTimeframe] || localAnalysis;
+          const fallbackPrice = s.lastPrice > 0 &&
+            (!s.lastPriceInstrument || matchInstrument(s.lastPriceInstrument, nextInstrument))
+            ? s.lastPrice
+            : candidate.current_price;
+          const alternatePlan = generateSignal({
+            multiTimeframe: mtfSnapshot,
+            technical,
+            instrument: nextInstrument,
+            exchange: s.observedExchange,
+            timeframe: s.observedTimeframe,
+            currentPrice: fallbackPrice,
+            riskPercent: candidate.suggested_risk_percent || 1,
+            minRiskReward: s.smcConfig?.minRiskReward ?? 2
+          });
+          if (alternatePlan.action === strategyDirection) {
+            const confirmedNames = methodEvidence.strategyVote.methods.map((method) => method.name);
+            finalizeSignalCandidate(s, {
+              ...candidate,
+              action: "SIGNAL",
+              direction: strategyDirection,
+              methodConsensus: { visualAiConfirmed: false },
+              entry_price: alternatePlan.entry.price,
+              entry_zone_min: alternatePlan.entry.min,
+              entry_zone_max: alternatePlan.entry.max,
+              stop_loss: alternatePlan.stopLoss,
+              take_profit: alternatePlan.takeProfit1,
+              pattern_name: confirmedNames[0] || candidate.pattern_name,
+              reason_code: "ALTERNATE_STRATEGY_AND_TECHNICAL_CONFIRMATION",
+              note: `${confirmedNames.join(", ")} and local OHLCV analysis agree; a chart-grounded plan passed the local risk/reward check.`
+            }, pending.capturedAt);
+            alternateCandidateFinalized = true;
+          } else {
+            alternatePlanWaitReason = alternatePlan.reason || "No valid chart-grounded entry, stop, and target plan is available.";
+          }
         }
-        if (!s.signal || TERMINAL_SIGNAL_STATUSES.has(String(s.signal.status || "").toUpperCase())) {
-          s.instruction = candidate.verified
-            ? `WAIT — No high-quality setup currently. ${candidate.note}`
-            : "WAIT — Show a readable TradingView chart symbol and timeframe.";
+        if (!alternateCandidateFinalized) {
+          if (s.signal && (!sameAssetMatch(s.signal, nextInstrument, s.observedTimeframe))) {
+            clearSignal(s);
+          }
+          if (!s.signal || TERMINAL_SIGNAL_STATUSES.has(String(s.signal.status || "").toUpperCase())) {
+            s.instruction = alternatePlanWaitReason
+              ? `WAIT — ${strategyDirection} strategy and local OHLCV confirmations agree, but no complete trade plan is available: ${alternatePlanWaitReason}`
+              : candidate.verified
+                ? describeMethodConsensus(methodEvidence, strategyDirection)
+                : "WAIT — Show a readable TradingView chart symbol and timeframe.";
+          }
         }
       }
     } else {
@@ -3975,15 +4275,16 @@ async function tick(s) {
       : mtfTelemetry
       ? `\n[${mtfTelemetry}]`
       : "\n[MULTI-TIMEFRAME CONFIRMATION: no timeframe analysis captured yet; report unavailable rather than assuming.]";
+    const strategyRadarNotice = `\n[${summarizeStrategyRadar(s)}]`;
 
     const prompt = [
       `analysis_id=${analysisId}; frame_id=${frameId}. Mode: ${mode}.` +
-      tfNotice + marketDataNotice + ohlcNotice + domIndNotice + localIndNotice + candleNotice + mtfNotice + chartEventNotice + newsNotice + webQuoteNotice + activeSignalNotice + automationNotice,
+      tfNotice + marketDataNotice + ohlcNotice + domIndNotice + localIndNotice + candleNotice + mtfNotice + strategyRadarNotice + chartEventNotice + newsNotice + webQuoteNotice + activeSignalNotice + automationNotice,
       "Analyze the visible TradingView chart with price action first: completed candle patterns, confirmed chart patterns, trend/range structure, key support/resistance and breakout/retest evidence. Then use available volume and locally calculated indicators as secondary confirmation. State unavailable evidence plainly.",
       mode === "AUTO"
         ? (s.automationEnabled !== false
-            ? `In ${modeName.toLowerCase()} mode, return action='SIGNAL' only when ${biasTf} bias, ${contextTf} setup, and ${entryTf} entry trigger align, the completed candle or chart-pattern trigger is confirmed, the current ${primaryTf} chart visibly confirms the setup, and chart-grounded Entry, Stop Loss, and Take Profit pass risk/reward rules. Otherwise return WAIT. Set observed_timeframe='${primaryTf}'.`
-            : `In passive ${modeName.toLowerCase()} mode on ${activeTf || primaryTf}, return action='SIGNAL' when the active timeframe confirms all required SMC / price-action conditions, agrees with any captured higher/lower timeframes in telemetry, and chart-grounded Entry, Stop Loss, and Take Profit pass risk/reward rules. Otherwise return WAIT. Set observed_timeframe='${activeTf || primaryTf}'.`)
+            ? `In ${modeName.toLowerCase()} mode, return action='SIGNAL' only when ${biasTf} bias, ${contextTf} setup, and ${entryTf} entry trigger align, the completed candle or chart-pattern trigger is confirmed, the current ${primaryTf} chart visibly confirms the setup, and chart-grounded Entry, Stop Loss, and Take Profit pass risk/reward rules. Check all strategy-radar alternatives on every frame; do not wait exclusively for one unconfirmed method. Otherwise return WAIT. Set observed_timeframe='${primaryTf}'.`
+            : `In passive ${modeName.toLowerCase()} mode on ${activeTf || primaryTf}, return action='SIGNAL' when the active timeframe confirms a valid SMC or alternative price-action/radar setup, agrees with any captured higher/lower timeframes in telemetry, and chart-grounded Entry, Stop Loss, and Take Profit pass risk/reward rules. Check alternatives on every frame rather than waiting exclusively for an unconfirmed method. Otherwise return WAIT. Set observed_timeframe='${activeTf || primaryTf}'.`)
         : `User question: ${question}. Analyze the chart and return PREDICTION (BUY/SELL) or WAIT.`,
       `CRITICAL: Execute submit_observation once with analysis_id='${analysisId}' and frame_id='${frameId}'. No text narration.`
     ].join("\n");

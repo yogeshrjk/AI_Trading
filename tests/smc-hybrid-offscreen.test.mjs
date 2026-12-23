@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { analyzeMarketStructure } from "../shared/market-structure.mjs";
 
 function bar(i, o, h, l, c, v = 100, baseTs = 1700000000) {
   return { timestamp: baseTs + i * 300, open: o, high: h, low: l, close: c, volume: v };
@@ -28,6 +29,34 @@ function buildBullishSmcCandles() {
     bar(18, 114.2, 114.3, 111.4, 111.6),
     bar(19, 111.6, 112.4, 110.2, 112.0)
   ];
+}
+
+function buildRadarFallbackCandles() {
+  const candles = Array.from({ length: 80 }, (_, index) => {
+    const close = 100 + index * 0.15 + Math.sin(index / 3) * 0.6;
+    return {
+      timestamp: 1700000000 + index * 60,
+      open: close - 0.12,
+      high: close + 0.5 + (index === 70 ? 20 : 0),
+      low: close - 0.6,
+      close,
+      volume: 100 + (index % 7) * 10
+    };
+  });
+  const structure = analyzeMarketStructure(candles);
+  const sweptLow = structure.swingLows
+    .filter((pivot) => pivot.index < 77 && 79 - pivot.index <= 20)
+    .at(-1);
+  assert.ok(sweptLow, "Fixture must include a recent swing low to sweep");
+  const last = candles.at(-1);
+  candles[79] = {
+    ...last,
+    open: last.close - 0.25,
+    high: last.close + 0.4,
+    low: sweptLow.price - 0.25,
+    volume: 300
+  };
+  return candles;
 }
 
 test("Scenario 11 & 12 + Hybrid Offscreen SMC: strict SMC signal, API disconnection, and symbol/timeframe change isolation", async () => {
@@ -145,12 +174,21 @@ test("Scenario 11 & 12 + Hybrid Offscreen SMC: strict SMC signal, API disconnect
       });
     }
 
+    const preObservationStatus = (await request({ target: "offscreen", type: "GET_STATUS" })).status;
+    assert.equal(preObservationStatus.strategyRadar.contextOnly, true);
+    assert.equal(preObservationStatus.strategyRadar.methods.length, 20);
+    assert.equal(preObservationStatus.strategyRadar.closedBarCount, smcCandles.length - 1);
+    assert.ok(preObservationStatus.strategyRadar.methods.every((method) => method.contextOnly));
+
     await sendFrame();
     await runTick();
 
     const turn1 = sentToGemini.filter((m) => m.clientContent).at(-1);
     const promptText = turn1.clientContent.turns[0].parts[0].text;
     assert.match(promptText, /DETERMINISTIC SMC ENGINE/, "Prompt must inject deterministic SMC engine telemetry");
+    assert.match(promptText, /CLOSED-CANDLE STRATEGY RADAR/);
+    assert.match(promptText, /alternatives on every frame/i);
+    assert.match(promptText, /waiting exclusively for an unconfirmed method/i);
     const [, a1, f1] = promptText.match(/analysis_id=([^;]+); frame_id=([^\.]+)\./);
 
     // 1. Discrepancy check: AI returns SELL while deterministic SMC is BUY -> must stay WAIT
@@ -181,6 +219,7 @@ test("Scenario 11 & 12 + Hybrid Offscreen SMC: strict SMC signal, API disconnect
     const conflictStatus = (await request({ target: "offscreen", type: "GET_STATUS" })).status;
     assert.equal(conflictStatus.direction, "WAIT", "Hybrid cross-check must block conflicting AI vs deterministic setup");
     assert.equal(conflictStatus.connectionHealth, "LIVE");
+    assert.equal(conflictStatus.strategyRadar.closedBarCount, smcCandles.length);
 
     // 2. Agreement: AI confirms bullish SMC setup -> deterministic BUY signal with TP1/TP2/TP3 emitted
     now += 1_000;
@@ -226,6 +265,7 @@ test("Scenario 11 & 12 + Hybrid Offscreen SMC: strict SMC signal, API disconnect
     const buyStatus = (await request({ target: "offscreen", type: "GET_STATUS" })).status;
     assert.equal(buyStatus.direction, "BUY", buyStatus.instruction);
     assert.equal(buyStatus.signal.status, "ACTIVE");
+    assert.deepEqual(buyStatus.signal.methodAgreement, ["Deterministic SMC", "Visual AI"]);
     assert.ok(buyStatus.signal.takeProfit1 > buyStatus.signal.entryPrice);
     assert.ok(buyStatus.signal.takeProfit2 > buyStatus.signal.takeProfit1);
     assert.ok(workerMessages.some((m) => m.type === "SYNC_SMC_OVERLAY" && m.overlay?.symbol === "XAUUSD"));
@@ -251,6 +291,157 @@ test("Scenario 11 & 12 + Hybrid Offscreen SMC: strict SMC signal, API disconnect
 
     assert.equal((await request({ target: "offscreen", type: "STOP" })).ok, true);
     await new Promise((r) => setTimeout(r, 80));
+  } finally {
+    Date.now = originals.now;
+    globalThis.setInterval = originals.setInterval;
+    globalThis.clearInterval = originals.clearInterval;
+    globalThis.chrome = originals.chrome;
+    globalThis.WebSocket = originals.WebSocket;
+    globalThis.fetch = originals.fetch;
+  }
+});
+
+test("confirmed strategy radar plus local technical analysis can produce a validated signal", async () => {
+  const originals = {
+    setInterval: globalThis.setInterval,
+    clearInterval: globalThis.clearInterval,
+    now: Date.now,
+    chrome: globalThis.chrome,
+    WebSocket: globalThis.WebSocket,
+    fetch: globalThis.fetch
+  };
+  let now = 9_000_000;
+  let interval = null;
+  let listener = null;
+  let socket = null;
+  const sentToGemini = [];
+
+  class FakeSocketRadar {
+    static OPEN = 1;
+    constructor() { this.readyState = 1; socket = this; }
+    send(value) { sentToGemini.push(JSON.parse(value)); }
+    close() { this.readyState = 3; }
+    receive(value) {
+      if (typeof this.onmessage === "function") this.onmessage({ data: JSON.stringify(value) });
+    }
+  }
+
+  const request = (message) => new Promise((resolve) => listener(
+    message,
+    { id: "test-ext", url: "chrome-extension://test-ext/sidepanel/panel.html" },
+    resolve
+  ));
+
+  try {
+    Date.now = () => now;
+    globalThis.setInterval = (callback) => { interval = callback; return 1; };
+    globalThis.clearInterval = () => {};
+    globalThis.WebSocket = FakeSocketRadar;
+    globalThis.fetch = async () => ({ ok: false });
+    globalThis.chrome = {
+      runtime: {
+        id: "test-ext",
+        getURL: (path) => `chrome-extension://test-ext/${path}`,
+        onMessage: { addListener: (callback) => { listener = callback; } },
+        sendMessage: async (message) => {
+          if (message.type === "CHECK_CONTEXT") return { ok: true, allowed: true };
+          return { ok: true };
+        }
+      }
+    };
+
+    await import("../offscreen/offscreen.js?strategy-radar-signal-fallback-test");
+    const started = await request({
+      target: "offscreen",
+      type: "START_CAPTURE",
+      sessionId: "radar-fallback",
+      key: "test-key-1234567890",
+      automationEnabled: false,
+      tradingMode: "INTRADAY",
+      analysisOptions: {
+        strictSmc: false,
+        minRiskReward: 1.2,
+        newsContext: false,
+        analysisIntervalMs: 500
+      }
+    });
+    assert.equal(started.ok, true);
+    socket.onopen();
+    socket.receive({ setupComplete: {} });
+
+    const candles = buildRadarFallbackCandles();
+    await request({
+      type: "LIVE_CHART_UPDATE",
+      activeInstrument: "OANDA:XAUUSD",
+      activeExchange: "OANDA",
+      activeTimeframe: "5m",
+      candleSeriesList: ["5m", "4h"].map((timeframe) => ({
+        symbol: "OANDA:XAUUSD",
+        exchange: "OANDA",
+        timeframe,
+        mode: "snapshot",
+        candles
+      }))
+    });
+
+    await request({
+      target: "offscreen",
+      type: "FRAME",
+      sessionId: "radar-fallback",
+      data: "dGVzdA==",
+      capturedAt: now
+    });
+    interval();
+    await new Promise((resolve) => setImmediate(resolve));
+    const prompt = sentToGemini.filter((message) => message.clientContent).at(-1);
+    const [, analysisId, frameId] = prompt.clientContent.turns[0].parts[0].text
+      .match(/analysis_id=([^;]+); frame_id=([^\.]+)\./);
+
+    socket.receive({
+      toolCall: {
+        functionCalls: [{
+          id: "radar-wait",
+          name: "submit_observation",
+          args: {
+            analysis_id: analysisId,
+            frame_id: frameId,
+            observed_instrument: "XAUUSD",
+            observed_exchange: "OANDA",
+            observed_timeframe: "5m",
+            candle_phase: "COMPLETED",
+            current_price: candles.at(-1).close,
+            market_trend: "BULLISH",
+            market_structure: "Bullish higher-high structure; price swept support and reclaimed it with a lower-wick rejection.",
+            liquidity_state: "SSL_SWEPT",
+            supply_demand_zone: "DEMAND_ZONE",
+            volume_confirmation: "CONFIRMING",
+            action: "WAIT",
+            direction: "NONE",
+            reason_code: "WAITING_FOR_CONFIRMATION",
+            note: "The completed candle swept recent support and closed back above it; demand retest held."
+          }
+        }]
+      }
+    });
+    socket.receive({ serverContent: { turnComplete: true } });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    const status = (await request({ target: "offscreen", type: "GET_STATUS" })).status;
+    assert.equal(status.strategyRadar.contextOnly, true);
+    assert.ok(status.strategyRadar.methods.some((method) =>
+      method.name === "Turtle Soup" && method.status === "CONFIRMED" && method.direction === "BUY"
+    ));
+    assert.equal(status.signal?.direction, "BUY", status.instruction);
+    assert.equal(status.signal?.status, "ACTIVE");
+    assert.ok(status.signal.methodAgreement.some((method) => method.startsWith("Strategy Radar:")));
+    assert.ok(status.signal.methodAgreement.includes("Local OHLCV technical analysis"));
+    assert.ok(!status.signal.methodAgreement.includes("Deterministic SMC"));
+    assert.ok(status.signal.stopLoss < status.signal.entryPrice);
+    assert.ok(status.signal.takeProfit > status.signal.entryPrice);
+    assert.ok(status.signal.riskReward >= 1.2);
+
+    await request({ target: "offscreen", type: "STOP" });
+    await new Promise((resolve) => setTimeout(resolve, 80));
   } finally {
     Date.now = originals.now;
     globalThis.setInterval = originals.setInterval;
